@@ -1,0 +1,278 @@
+// 主程式：hash 路由 + 各頁面 + 共用表單
+import { store } from './store.js';
+import { TABLES, optionLabel } from './schema.js';
+
+const $app = document.getElementById('app');
+const $dialog = document.getElementById('form-dialog');
+
+// ---------- 小工具 ----------
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const field = (table, key) => TABLES[table].fields.find((f) => f.key === key);
+const opt = (table, key, v) => optionLabel(field(table, key), v);
+const today = () => new Date().toISOString().slice(0, 10);
+const fmtDate = (d) => (d ? d.replace('T', ' ').slice(0, 16) : '—');
+const byDate = (k) => (a, b) => (a[k] || '9999').localeCompare(b[k] || '9999');
+const link = (url, text = '連結') => (url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(text)}</a>` : '');
+const daysUntil = (d) => Math.round((new Date(d) - new Date(today())) / 86400000);
+
+function festivalRange(f) {
+  if (!f.start_date) return '日期未定';
+  return f.end_date && f.end_date !== f.start_date ? `${f.start_date} ～ ${f.end_date}` : f.start_date;
+}
+
+// ---------- 路由 ----------
+const routes = [
+  [/^#?\/?$/, viewDashboard],
+  [/^#\/festivals$/, viewFestivals],
+  [/^#\/festivals\/(.+)$/, viewFestivalDetail],
+  [/^#\/artists$/, viewArtists],
+  [/^#\/records$/, viewRecords],
+  [/^#\/plans$/, viewPlans],
+  [/^#\/settings$/, viewSettings],
+];
+
+async function render() {
+  const hash = location.hash || '#/';
+  document.querySelectorAll('nav a').forEach((a) => {
+    const target = a.getAttribute('href');
+    a.classList.toggle('active', target === '#/' ? hash === '#/' : hash.startsWith(target));
+  });
+  for (const [re, view] of routes) {
+    const m = hash.match(re);
+    if (m) {
+      try { $app.innerHTML = await view(...m.slice(1)); }
+      catch (e) { $app.innerHTML = `<p class="error">載入失敗：${esc(e.message)}</p>`; }
+      return;
+    }
+  }
+  $app.innerHTML = '<p>找不到頁面</p>';
+}
+window.addEventListener('hashchange', render);
+
+// ---------- 頁面：總覽 ----------
+async function viewDashboard() {
+  const [festivals, lodgings, transports] = await Promise.all(['festivals', 'lodgings', 'transports'].map((t) => store.list(t)));
+  const fName = Object.fromEntries(festivals.map((f) => [f.id, f.name]));
+  const upcoming = festivals.filter((f) => f.status !== 'skip' && (f.end_date || f.start_date || '9999') >= today()).sort(byDate('start_date'));
+
+  // 關鍵日期：Phase 2 推播會用同一份邏輯（掃描 remind: true 欄位）
+  const keyDates = [];
+  for (const [table, rows] of [['festivals', festivals], ['lodgings', lodgings], ['transports', transports]]) {
+    for (const r of rows) {
+      for (const f of TABLES[table].fields.filter((x) => x.remind)) {
+        if (r[f.key] && r[f.key] >= today()) {
+          keyDates.push({ date: r[f.key], what: f.label, who: table === 'festivals' ? r.name : `${fName[r.festival_id] || ''}・${TABLES[table].label}`, fid: table === 'festivals' ? r.id : r.festival_id });
+        }
+      }
+    }
+  }
+  keyDates.sort(byDate('date'));
+
+  return `
+    <h1>總覽</h1>
+    <section class="card">
+      <h2>即將到來的關鍵日期</h2>
+      ${keyDates.length ? `<ul class="timeline">${keyDates.slice(0, 10).map((k) => `
+        <li><span class="badge ${daysUntil(k.date) <= 7 ? 'hot' : ''}">${daysUntil(k.date)} 天</span>
+          <b>${esc(k.date)}</b> ${esc(k.what)} — <a href="#/festivals/${esc(k.fid)}">${esc(k.who)}</a></li>`).join('')}</ul>`
+        : '<p class="muted">目前沒有關鍵日期。新增音樂祭時填入售票日、訂房截止日即可出現在這裡。</p>'}
+    </section>
+    <section class="card">
+      <h2>接下來的音樂祭</h2>
+      ${upcoming.length ? festivalCards(upcoming) : '<p class="muted">尚未新增音樂祭。</p>'}
+      <button data-new="festivals">＋ 新增音樂祭</button>
+    </section>`;
+}
+
+function festivalCards(list) {
+  return `<div class="grid">${list.map((f) => `
+    <a class="tile" href="#/festivals/${esc(f.id)}">
+      <span class="pill s-${esc(f.status)}">${esc(opt('festivals', 'status', f.status))}</span>
+      <h3>${esc(f.name)}</h3>
+      <p>${esc(festivalRange(f))}</p>
+      <p class="muted">${esc([f.city, f.venue].filter(Boolean).join('・'))}</p>
+    </a>`).join('')}</div>`;
+}
+
+// ---------- 頁面：音樂祭 ----------
+async function viewFestivals() {
+  const list = (await store.list('festivals')).sort(byDate('start_date'));
+  return `
+    <div class="head"><h1>音樂祭</h1><button data-new="festivals">＋ 新增</button></div>
+    ${list.length ? festivalCards(list) : '<p class="muted">尚未新增音樂祭。</p>'}`;
+}
+
+async function viewFestivalDetail(id) {
+  const f = await store.get('festivals', id);
+  if (!f) return '<p>找不到這筆音樂祭。<a href="#/festivals">回列表</a></p>';
+  const [artists, records, lodgings, transports] = await Promise.all(['artists', 'attendances', 'lodgings', 'transports'].map((t) => store.list(t)));
+  const lineup = artists.filter((a) => f.artist_ids.includes(a.id));
+  const mine = (rows) => rows.filter((r) => r.festival_id === id);
+
+  return `
+    <p><a href="#/festivals">← 音樂祭列表</a></p>
+    <div class="head">
+      <h1>${esc(f.name)} <span class="pill s-${esc(f.status)}">${esc(opt('festivals', 'status', f.status))}</span></h1>
+      <span><button data-edit="festivals" data-id="${esc(f.id)}">編輯</button>
+      <button class="danger" data-del="festivals" data-id="${esc(f.id)}">刪除</button></span>
+    </div>
+    <section class="card">
+      <dl class="kv">
+        <dt>日期</dt><dd>${esc(festivalRange(f))}</dd>
+        <dt>地點</dt><dd>${esc([f.city, f.venue].filter(Boolean).join('・') || '—')}</dd>
+        <dt>售票日</dt><dd>${esc(f.ticket_sale_date || '—')}</dd>
+        <dt>連結</dt><dd>${link(f.official_url, '官網')} ${link(f.ticket_url, '售票')}</dd>
+        <dt>目標藝人</dt><dd>${lineup.map((a) => `<span class="pill">${esc(a.name)}</span>`).join(' ') || '—'}</dd>
+        ${f.note ? `<dt>備註</dt><dd class="pre">${esc(f.note)}</dd>` : ''}
+      </dl>
+    </section>
+    ${section('住房', 'lodgings', mine(lodgings).sort(byDate('check_in')), id, lodgingRow)}
+    ${section('交通', 'transports', mine(transports).sort(byDate('depart_at')), id, transportRow)}
+    ${section('參加紀錄', 'attendances', mine(records).sort(byDate('attended_date')), id, recordRow)}`;
+}
+
+function section(title, table, rows, fid, rowFn) {
+  return `<section class="card">
+    <div class="head"><h2>${title}</h2><button data-new="${table}" data-festival="${esc(fid)}">＋ 新增${title}</button></div>
+    ${rows.length ? `<ul class="rows">${rows.map((r) => `<li>${rowFn(r)}${rowActions(table, r.id)}</li>`).join('')}</ul>` : '<p class="muted">尚無資料</p>'}
+  </section>`;
+}
+const rowActions = (table, id) => `<span class="actions"><button class="small" data-edit="${table}" data-id="${esc(id)}">編輯</button><button class="small danger" data-del="${table}" data-id="${esc(id)}">刪除</button></span>`;
+
+const lodgingRow = (r) => `<div><b>${esc(r.name)}</b> <span class="pill">${esc(opt('lodgings', 'status', r.status))}</span>
+  <div class="muted">${esc(r.check_in || '?')} → ${esc(r.check_out || '?')}${r.price ? `・$${esc(r.price)}` : ''}${r.cancel_deadline ? `・免費取消至 ${esc(r.cancel_deadline)}` : ''} ${link(r.booking_url, '訂房頁')}</div></div>`;
+const transportRow = (r) => `<div><b>${esc(opt('transports', 'direction', r.direction))}・${esc(opt('transports', 'mode', r.mode))}</b> <span class="pill">${esc(opt('transports', 'status', r.status))}</span>
+  <div class="muted">${esc(fmtDate(r.depart_at))}・${esc(r.from_place || '?')} → ${esc(r.to_place || '?')}${r.price ? `・$${esc(r.price)}` : ''} ${link(r.booking_url, '訂票頁')}</div></div>`;
+const recordRow = (r) => `<div><b>${esc(r.attended_date || '日期未填')}</b> ${r.rating ? '★'.repeat(Number(r.rating)) : ''}
+  ${r.highlights ? `<div class="muted pre">${esc(r.highlights)}</div>` : ''}${r.memo ? `<div class="pre">${esc(r.memo)}</div>` : ''} ${link(r.album_url, '相簿')}</div>`;
+
+// ---------- 頁面：藝人 ----------
+async function viewArtists() {
+  const [artists, festivals] = await Promise.all([store.list('artists'), store.list('festivals')]);
+  const order = { high: 0, mid: 1, low: 2 };
+  artists.sort((a, b) => (order[a.priority] ?? 9) - (order[b.priority] ?? 9) || a.name.localeCompare(b.name));
+  return `
+    <div class="head"><h1>目標藝人</h1><button data-new="artists">＋ 新增</button></div>
+    ${artists.length ? `<ul class="rows card">${artists.map((a) => {
+      const fs = festivals.filter((f) => f.artist_ids.includes(a.id));
+      return `<li><div><b>${esc(a.name)}</b> <span class="pill p-${esc(a.priority)}">${esc(opt('artists', 'priority', a.priority))}</span>
+        <span class="muted">${esc(a.genre || '')}</span> ${link(a.official_url)}
+        <div class="muted">出演：${fs.map((f) => `<a href="#/festivals/${esc(f.id)}">${esc(f.name)}</a>`).join('、') || '—'}</div></div>${rowActions('artists', a.id)}</li>`;
+    }).join('')}</ul>` : '<p class="muted">尚未新增藝人。</p>'}`;
+}
+
+// ---------- 頁面：參加紀錄 ----------
+async function viewRecords() {
+  const [records, festivals] = await Promise.all([store.list('attendances'), store.list('festivals')]);
+  const fmap = Object.fromEntries(festivals.map((f) => [f.id, f]));
+  records.sort((a, b) => (b.attended_date || '').localeCompare(a.attended_date || ''));
+  return `
+    <div class="head"><h1>參加紀錄</h1><button data-new="attendances">＋ 新增</button></div>
+    <p class="muted">共 ${records.length} 筆紀錄</p>
+    ${records.length ? `<ul class="rows card">${records.map((r) => `<li><div>
+      <a href="#/festivals/${esc(r.festival_id)}"><b>${esc(fmap[r.festival_id]?.name || '(已刪除)')}</b></a>
+      ${recordRow(r)}</div>${rowActions('attendances', r.id)}</li>`).join('')}</ul>` : ''}`;
+}
+
+// ---------- 頁面：行前規劃 ----------
+async function viewPlans() {
+  const [festivals, lodgings, transports] = await Promise.all(['festivals', 'lodgings', 'transports'].map((t) => store.list(t)));
+  const active = festivals.filter((f) => ['watching', 'going'].includes(f.status)).sort(byDate('start_date'));
+  if (!active.length) return '<h1>行前規劃</h1><p class="muted">沒有「關注中」或「確定參加」的音樂祭。</p>';
+  return `<h1>行前規劃</h1>
+    ${active.map((f) => {
+      const L = lodgings.filter((r) => r.festival_id === f.id);
+      const T = transports.filter((r) => r.festival_id === f.id);
+      const done = (rows) => rows.some((r) => ['booked', 'paid'].includes(r.status));
+      return `<section class="card">
+        <div class="head"><h2><a href="#/festivals/${esc(f.id)}">${esc(f.name)}</a></h2><span class="muted">${esc(festivalRange(f))}</span></div>
+        <p>住房：${done(L) ? '✅ 已訂' : L.length ? '🟡 候選中' : '⬜ 未規劃'}（${L.length} 筆）
+         ／ 交通：${done(T) ? '✅ 已訂' : T.length ? '🟡 規劃中' : '⬜ 未規劃'}（${T.length} 筆）</p>
+        <button class="small" data-new="lodgings" data-festival="${esc(f.id)}">＋ 住房</button>
+        <button class="small" data-new="transports" data-festival="${esc(f.id)}">＋ 交通</button>
+      </section>`;
+    }).join('')}`;
+}
+
+// ---------- 頁面：設定（備份） ----------
+async function viewSettings() {
+  return `<h1>設定與備份</h1>
+    <section class="card">
+      <p>目前資料儲存位置：<b>${store.backend === 'local' ? '此瀏覽器（localStorage）' : 'Supabase 雲端'}</b></p>
+      ${store.backend === 'local' ? '<p class="muted">雛型階段資料只存在這台裝置的瀏覽器，清除瀏覽資料會遺失，請定期匯出備份。M2 串接 Supabase 後即可跨裝置同步。</p>' : ''}
+      <button data-action="export">匯出 JSON</button>
+      <label class="button">匯入 JSON<input type="file" accept="application/json" data-action="import" hidden></label>
+    </section>`;
+}
+
+// ---------- 共用表單 ----------
+async function openForm(table, id, preset = {}) {
+  const def = TABLES[table];
+  const rec = id ? await store.get(table, id) : { ...Object.fromEntries(def.fields.filter((f) => f.default).map((f) => [f.key, f.default])), ...preset };
+  const refs = {};
+  for (const f of def.fields.filter((x) => x.ref)) refs[f.ref] ||= await store.list(f.ref);
+
+  const input = (f) => {
+    const v = rec[f.key] ?? '';
+    const req = f.required ? 'required' : '';
+    switch (f.type) {
+      case 'textarea': return `<textarea name="${f.key}" rows="3">${esc(v)}</textarea>`;
+      case 'select': return `<select name="${f.key}">${f.options.map(([val, lab]) => `<option value="${val}" ${val === v ? 'selected' : ''}>${esc(lab)}</option>`).join('')}</select>`;
+      case 'ref': return `<select name="${f.key}" ${req}><option value="">— 請選擇 —</option>${refs[f.ref].map((r) => `<option value="${esc(r.id)}" ${r.id === v ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select>`;
+      case 'multiref': return refs[f.ref].length
+        ? `<div class="checks">${refs[f.ref].map((r) => `<label><input type="checkbox" name="${f.key}" value="${esc(r.id)}" ${(v || []).includes(r.id) ? 'checked' : ''}> ${esc(r.name)}</label>`).join('')}</div>`
+        : '<p class="muted">請先到「目標藝人」新增藝人</p>';
+      default: return `<input type="${f.type}" name="${f.key}" value="${esc(v)}" ${req} ${f.min != null ? `min="${f.min}"` : ''} ${f.max != null ? `max="${f.max}"` : ''}>`;
+    }
+  };
+
+  $dialog.innerHTML = `<form method="dialog">
+    <h2>${id ? '編輯' : '新增'}${def.label}</h2>
+    ${def.fields.map((f) => `<label class="field"><span>${esc(f.label)}${f.required ? ' *' : ''}${f.remind ? ' <small class="remind">⏰ 提醒日</small>' : ''}</span>${input(f)}${f.hint ? `<small class="muted">${esc(f.hint)}</small>` : ''}</label>`).join('')}
+    <div class="actions-bar"><button value="cancel" formnovalidate>取消</button><button value="ok" class="primary">儲存</button></div>
+  </form>`;
+  $dialog.returnValue = '';
+  $dialog.showModal();
+  $dialog.onclose = async () => {
+    if ($dialog.returnValue !== 'ok') return;
+    const fd = new FormData($dialog.querySelector('form'));
+    const values = {};
+    for (const f of def.fields) {
+      if (f.type === 'multiref') { values[f.key] = fd.getAll(f.key); continue; }
+      const raw = fd.get(f.key);
+      values[f.key] = raw === '' || raw == null ? null : f.type === 'number' ? Number(raw) : raw;
+    }
+    const saved = await store.save(table, id, values);
+    if (!id && table === 'festivals') location.hash = `#/festivals/${saved.id}`;
+    else render();
+  };
+}
+
+// ---------- 事件委派 ----------
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.new) openForm(b.dataset.new, null, b.dataset.festival ? { festival_id: b.dataset.festival } : {});
+  else if (b.dataset.edit) openForm(b.dataset.edit, b.dataset.id);
+  else if (b.dataset.del) {
+    const extra = b.dataset.del === 'festivals' ? '\n（相關的住房、交通、參加紀錄也會一併刪除）' : '';
+    if (confirm(`確定刪除這筆${TABLES[b.dataset.del].label}？${extra}`)) {
+      await store.remove(b.dataset.del, b.dataset.id);
+      if (location.hash.startsWith('#/festivals/') && b.dataset.del === 'festivals') location.hash = '#/festivals';
+      else render();
+    }
+  } else if (b.dataset.action === 'export') {
+    const blob = new Blob([JSON.stringify(await store.exportAll(), null, 2)], { type: 'application/json' });
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `music-fest-backup-${today()}.json` });
+    a.click();
+  }
+});
+document.addEventListener('change', async (e) => {
+  if (e.target.dataset.action !== 'import' || !e.target.files[0]) return;
+  if (!confirm('匯入會覆蓋目前所有資料，確定？')) return;
+  await store.importAll(JSON.parse(await e.target.files[0].text()));
+  alert('匯入完成');
+  render();
+});
+
+render();
