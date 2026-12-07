@@ -2,6 +2,8 @@
 
 ## 1. 技術選型
 
+> 預算上限：NT$ 600／月。Phase 1 全部採用免費方案（實際花費 NT$ 0），預算保留給日後需要時升級（例如自訂網域或 Supabase 付費方案）。
+
 | 項目 | 選擇 | 理由（對應章程限制） |
 | :--- | :--- | :--- |
 | 前端 | 純 HTML / CSS / JavaScript（ES Modules），無建置工具 | 好維護、不需安裝 Node；無管理員權限的電腦也能開發 |
@@ -76,4 +78,4 @@ festivals 1 ──< festival_artists >── 1 artists
 
 - **M1（12/18）**：本架構 + localStorage 雛型 → 確認欄位與畫面後凍結。
 - **M2（12/31）**：建立 Supabase 專案、執行 `db/schema.sql`、加上登入（Email magic link）、`config.js` 切換為 `supabase`。
-- **M3（1/31）**：輸入正式資料、抽查 10 筆、手機／電腦驗收，GitHub Pages 上線。
+- **M3（1/31）**：輸入正式資料、抽查 10 筆（日期與地點準確率需達 95% 以上）、手機／電腦驗收，GitHub Pages 上線。
