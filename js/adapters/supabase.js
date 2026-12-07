@@ -12,7 +12,7 @@ export function createSupabaseAdapter({ url, anonKey }) {
       method,
       headers: {
         apikey: anonKey,
-        Authorization: `Bearer ${accessToken || anonKey}`,
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
         'Content-Type': 'application/json',
         ...(prefer ? { Prefer: prefer } : {}),
       },
