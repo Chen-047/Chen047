@@ -9,7 +9,7 @@
 | 前端 | 純 HTML / CSS / JavaScript（ES Modules），無建置工具 | 好維護、不需安裝 Node；無管理員權限的電腦也能開發 |
 | 靜態託管 | GitHub Pages | 免費、push 即上線 |
 | 資料庫 | Supabase（PostgreSQL，免費方案） | 免費、跨裝置同步、內建登入與 RLS 權限 |
-| 雛型期儲存 | 瀏覽器 localStorage | M1 不需帳號即可試用；M2 只要切換設定即可上雲 |
+| 雛型期儲存 | 瀏覽器 localStorage | M1 試用用；`js/config.js` 改回 `local` 即可離線試玩 |
 | 介面 | RWD 響應式 + 深色模式 | 手機與電腦皆可瀏覽、編輯 |
 
 ## 2. 目錄結構
@@ -77,5 +77,6 @@ festivals 1 ──< festival_artists >── 1 artists
 ## 6. 里程碑對應
 
 - **M1（12/18）**：本架構 + localStorage 雛型 → 確認欄位與畫面後凍結。
-- **M2（12/31）**：建立 Supabase 專案、執行 `db/schema.sql`、加上登入（Email magic link）、`config.js` 切換為 `supabase`。
+- **M2（12/31）**：✅ 2026-12-07 已串接 Supabase 專案 `personlife-music`（首爾 ap-northeast-2），`config.js` 已切換為 `supabase`，手機／電腦跨裝置同步測試通過。
+  - ⚠ 依決議**暫不做登入**：任何知道網址的人都能讀寫資料（repo 為公開）。資料表已保留 `owner_id` 欄位，日後加登入只需更換 RLS 政策（見 `db/schema.sql` 註解）。
 - **M3（1/31）**：輸入正式資料、抽查 10 筆（日期與地點準確率需達 95% 以上）、手機／電腦驗收，GitHub Pages 上線。

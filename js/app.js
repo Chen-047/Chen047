@@ -40,8 +40,10 @@ async function render() {
   for (const [re, view] of routes) {
     const m = hash.match(re);
     if (m) {
+      const loading = setTimeout(() => { $app.innerHTML = '<p class="muted">載入中…</p>'; }, 150);
       try { $app.innerHTML = await view(...m.slice(1)); }
       catch (e) { $app.innerHTML = `<p class="error">載入失敗：${esc(e.message)}</p>`; }
+      finally { clearTimeout(loading); }
       return;
     }
   }
