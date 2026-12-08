@@ -41,6 +41,13 @@ h2 { font-size: 1.1rem; margin: 0 0 .75rem; }
 .s-going, .p-high { background: var(--accent); color: #fff; }
 .s-done { background: var(--ok); color: #fff; }
 .s-skip { opacity: .6; }
+.p-plan { background: #1c7ed6; color: #fff; }
+.tile.planning { border: 2px solid #1c7ed6; box-shadow: 0 0 0 3px rgba(28, 126, 214, .12); }
+.group { margin-bottom: 1.5rem; }
+.plan-group { background: rgba(28, 126, 214, .06); border: 1px dashed rgba(28, 126, 214, .45); border-radius: var(--radius); padding: 1rem 1rem .25rem; }
+.count { display: inline-block; min-width: 1.6rem; text-align: center; font-size: .8rem; padding: 0 .45rem; border-radius: 999px; background: var(--line); color: var(--text); vertical-align: middle; font-weight: 500; }
+button.plan-on { color: #1c7ed6; border-color: #1c7ed6; }
+.check-line { display: flex; align-items: center; gap: .5rem; font-weight: 400; cursor: pointer; }
 
 .timeline { list-style: none; padding: 0; margin: 0; }
 .timeline li { padding: .35rem 0; border-bottom: 1px dashed var(--line); }

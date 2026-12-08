@@ -14,6 +14,7 @@ export const TABLES = {
       { key: 'city', label: '城市', type: 'text' },
       { key: 'venue', label: '場地', type: 'text' },
       { key: 'status', label: '狀態', type: 'select', options: [['watching', '關注中'], ['going', '確定參加'], ['done', '已參加'], ['skip', '不去']], default: 'watching' },
+      { key: 'planning', label: '📌 待規劃', type: 'checkbox', text: '放進「規劃中」，在行前規劃安排住房與交通' },
       { key: 'ticket_sale_date', label: '售票日', type: 'date', remind: true },
       { key: 'official_url', label: '官方網站', type: 'url', hint: 'Phase 2 爬蟲讀取來源，請保持乾淨網址' },
       { key: 'ticket_url', label: '售票頁', type: 'url', hint: 'Phase 2 爬蟲讀取來源' },
