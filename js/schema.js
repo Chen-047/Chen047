@@ -71,7 +71,10 @@ export const TABLES = {
       { key: 'depart_at', label: '出發時間', type: 'datetime-local' },
       { key: 'from_place', label: '出發地', type: 'text' },
       { key: 'to_place', label: '目的地', type: 'text' },
-      { key: 'price', label: '費用', type: 'number' },
+      { key: 'price', label: '費用', type: 'number', hint: '開車請填油錢' },
+      { key: 'parking_fee', label: '停車費', type: 'number', showIf: { mode: ['car'] } },
+      { key: 'etc_fee', label: 'ETC 過路費', type: 'number', showIf: { mode: ['car'] } },
+      { key: 'parking_place', label: '停車場', type: 'text', showIf: { mode: ['car'] }, hint: '可先在音樂祭或住房的「🅿️ 附近停車場」找好再填' },
       { key: 'status', label: '狀態', type: 'select', options: [['idea', '規劃中'], ['booked', '已訂'], ['paid', '已付款']], default: 'idea' },
       { key: 'booking_open_date', label: '開放訂票日', type: 'date', remind: true },
       { key: 'booking_url', label: '訂票連結', type: 'url' },
@@ -87,6 +90,14 @@ export const CASCADE = {
   festivals: [['festival_artists', 'festival_id'], ['attendances', 'festival_id'], ['lodgings', 'festival_id'], ['transports', 'festival_id']],
   artists: [['festival_artists', 'artist_id']],
 };
+
+// 開車的費用拆成：油錢（price）、停車費、ETC
+export const carCosts = (r) => (r.mode === 'car'
+  ? [['油錢', r.price], ['停車費', r.parking_fee], ['ETC', r.etc_fee]]
+  : [['', r.price]]).filter(([, v]) => Number(v) > 0).map(([k, v]) => [k, Number(v)]);
+
+// Google 地圖搜尋附近停車場（免費、免金鑰，可看即時資訊與導航）
+export const parkingUrl = (place) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${place} 附近停車場`)}`;
 
 export function optionLabel(field, value) {
   const hit = (field.options || []).find(([v]) => v === value);

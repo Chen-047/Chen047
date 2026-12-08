@@ -95,7 +95,10 @@ create table transports (
   depart_at         timestamp,
   from_place        text,
   to_place          text,
-  price             numeric(10,0),
+  price             numeric(10,0),   -- 開車時為油錢
+  parking_fee       numeric(10,0),   -- 開車：停車費
+  etc_fee           numeric(10,0),   -- 開車：ETC 過路費
+  parking_place     text,            -- 開車：停車場
   status            text not null default 'idea' check (status in ('idea','booked','paid')),
   booking_open_date date,       -- [P2] 推播提醒：開放訂票日（如高鐵 28 天前）
   booking_url       text,

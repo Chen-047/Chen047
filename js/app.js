@@ -1,6 +1,6 @@
 // 主程式：hash 路由 + 各頁面 + 共用表單
 import { store } from './store.js';
-import { TABLES, optionLabel } from './schema.js';
+import { TABLES, optionLabel, carCosts, parkingUrl } from './schema.js';
 import { openExport } from './export.js';
 import { initTheme } from './theme.js';
 
@@ -14,6 +14,8 @@ const opt = (table, key, v) => optionLabel(field(table, key), v);
 const today = () => new Date().toISOString().slice(0, 10);
 const fmtDate = (d) => (d ? d.replace('T', ' ').slice(0, 16) : '—');
 const byDate = (k) => (a, b) => (a[k] || '9999').localeCompare(b[k] || '9999');
+const parkingLink = (place) => (place ? `<a class="parking" href="${esc(parkingUrl(place))}" target="_blank" rel="noopener">🅿️ 附近停車場</a>` : '');
+const costText = (r) => carCosts(r).map(([k, v]) => `${k ? `${k} ` : ''}$${v.toLocaleString('zh-TW')}`).join('＋');
 const link = (url, text = '連結') => (url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(text)}</a>` : '');
 const daysUntil = (d) => Math.round((new Date(d) - new Date(today())) / 86400000);
 
@@ -124,7 +126,7 @@ async function viewFestivalDetail(id) {
     <section class="card">
       <dl class="kv">
         <dt>日期</dt><dd>${esc(festivalRange(f))}</dd>
-        <dt>地點</dt><dd>${esc([f.city, f.venue].filter(Boolean).join('・') || '—')}</dd>
+        <dt>地點</dt><dd>${esc([f.city, f.venue].filter(Boolean).join('・') || '—')} ${parkingLink([f.city, f.venue].filter(Boolean).join(''))}</dd>
         <dt>售票日</dt><dd>${esc(f.ticket_sale_date || '—')}</dd>
         <dt>連結</dt><dd>${link(f.official_url, '官網')} ${link(f.ticket_url, '售票')}</dd>
         <dt>目標藝人</dt><dd>${lineup.map((a) => `<span class="pill">${esc(a.name)}</span>`).join(' ') || '—'}</dd>
@@ -145,9 +147,10 @@ function section(title, table, rows, fid, rowFn) {
 const rowActions = (table, id) => `<span class="actions"><button class="small" data-edit="${table}" data-id="${esc(id)}">編輯</button><button class="small danger" data-del="${table}" data-id="${esc(id)}">刪除</button></span>`;
 
 const lodgingRow = (r) => `<div><b>${esc(r.name)}</b> <span class="pill">${esc(opt('lodgings', 'status', r.status))}</span>
-  <div class="muted">${esc(r.check_in || '?')} → ${esc(r.check_out || '?')}${r.price ? `・$${esc(r.price)}` : ''}${r.cancel_deadline ? `・免費取消至 ${esc(r.cancel_deadline)}` : ''} ${link(r.booking_url, '訂房頁')}</div></div>`;
+  <div class="muted">${esc(r.check_in || '?')} → ${esc(r.check_out || '?')}${r.price ? `・$${esc(r.price)}` : ''}${r.cancel_deadline ? `・免費取消至 ${esc(r.cancel_deadline)}` : ''} ${link(r.booking_url, '訂房頁')} ${parkingLink(r.address || r.name)}</div></div>`;
 const transportRow = (r) => `<div><b>${esc(opt('transports', 'direction', r.direction))}・${esc(opt('transports', 'mode', r.mode))}</b> <span class="pill">${esc(opt('transports', 'status', r.status))}</span>
-  <div class="muted">${esc(fmtDate(r.depart_at))}・${esc(r.from_place || '?')} → ${esc(r.to_place || '?')}${r.price ? `・$${esc(r.price)}` : ''} ${link(r.booking_url, '訂票頁')}</div></div>`;
+  <div class="muted">${esc(fmtDate(r.depart_at))}・${esc(r.from_place || '?')} → ${esc(r.to_place || '?')}${costText(r) ? `・${esc(costText(r))}` : ''} ${link(r.booking_url, '訂票頁')}</div>
+  ${r.mode === 'car' && r.parking_place ? `<div class="muted">🅿️ 停車：${esc(r.parking_place)}</div>` : ''}</div>`;
 const recordRow = (r) => `<div><b>${esc(r.attended_date || '日期未填')}</b> ${r.rating ? '★'.repeat(Number(r.rating)) : ''}
   ${r.highlights ? `<div class="muted pre">${esc(r.highlights)}</div>` : ''}${r.memo ? `<div class="pre">${esc(r.memo)}</div>` : ''}</div>`;
 
@@ -236,9 +239,16 @@ async function openForm(table, id, preset = {}) {
 
   $dialog.innerHTML = `<form method="dialog">
     <h2>${id ? '編輯' : '新增'}${def.label}</h2>
-    ${def.fields.map((f) => `<label class="field"><span>${esc(f.label)}${f.required ? ' *' : ''}${f.remind ? ' <small class="remind">⏰ 提醒日</small>' : ''}</span>${input(f)}${f.hint ? `<small class="muted">${esc(f.hint)}</small>` : ''}</label>`).join('')}
+    ${def.fields.map((f) => `<label class="field" ${f.showIf ? `data-show-if='${esc(JSON.stringify(f.showIf))}'` : ''}><span>${esc(f.label)}${f.required ? ' *' : ''}${f.remind ? ' <small class="remind">⏰ 提醒日</small>' : ''}</span>${input(f)}${f.hint ? `<small class="muted">${esc(f.hint)}</small>` : ''}</label>`).join('')}
     <div class="actions-bar"><button value="cancel" formnovalidate>取消</button><button value="ok" class="primary">儲存</button></div>
   </form>`;
+  // 依其他欄位決定是否顯示（例如開車才有停車費、ETC）
+  const $form = $dialog.querySelector('form');
+  const applyShowIf = () => $form.querySelectorAll('[data-show-if]').forEach((el) => {
+    el.hidden = !Object.entries(JSON.parse(el.dataset.showIf)).every(([k, vals]) => vals.includes($form.elements[k]?.value));
+  });
+  $form.onchange = applyShowIf;
+  applyShowIf();
   $dialog.returnValue = '';
   $dialog.showModal();
   $dialog.onclose = async () => {
@@ -247,6 +257,7 @@ async function openForm(table, id, preset = {}) {
     const values = {};
     for (const f of def.fields) {
       if (f.type === 'multiref') { values[f.key] = fd.getAll(f.key); continue; }
+      if ($form.querySelector(`[name="${f.key}"]`)?.closest('[hidden]')) { values[f.key] = null; continue; } // 隱藏的欄位清空
       const raw = fd.get(f.key);
       values[f.key] = raw === '' || raw == null ? null : f.type === 'number' ? Number(raw) : raw;
     }
