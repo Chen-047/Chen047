@@ -92,8 +92,8 @@ async function viewDashboard() {
 
 function festivalCards(list) {
   return `<div class="grid">${list.map((f) => `
-    <a class="tile" href="#/festivals/${esc(f.id)}">
-      <span class="pill s-${esc(f.status)}">${esc(opt('festivals', 'status', f.status))}</span>
+    <a class="tile ${f.planning ? 'planning' : ''}" href="#/festivals/${esc(f.id)}">
+      <span class="pill s-${esc(f.status)}">${esc(opt('festivals', 'status', f.status))}</span>${f.planning ? ' <span class="pill p-plan">📌 規劃中</span>' : ''}
       <h3>${esc(f.name)}</h3>
       <p>${esc(festivalRange(f))}</p>
       <p class="muted">${esc([f.city, f.venue].filter(Boolean).join('・'))}</p>
@@ -103,9 +103,19 @@ function festivalCards(list) {
 // ---------- 頁面：音樂祭 ----------
 async function viewFestivals() {
   const list = (await store.list('festivals')).sort(byDate('start_date'));
+  const planning = list.filter((f) => f.planning);
+  const others = list.filter((f) => !f.planning);
+  if (!list.length) return '<div class="head"><h1>音樂祭</h1><button data-new="festivals">＋ 新增</button></div><p class="muted">尚未新增音樂祭。</p>';
   return `
     <div class="head"><h1>音樂祭</h1><button data-new="festivals">＋ 新增</button></div>
-    ${list.length ? festivalCards(list) : '<p class="muted">尚未新增音樂祭。</p>'}`;
+    <section class="group plan-group">
+      <h2>📌 規劃中 <span class="count">${planning.length}</span></h2>
+      ${planning.length ? festivalCards(planning) : '<p class="muted">還沒有標記待規劃的音樂祭。進入音樂祭頁面按「📌 標記待規劃」即可放進這裡。</p>'}
+    </section>
+    <section class="group">
+      <h2>其他音樂祭 <span class="count">${others.length}</span></h2>
+      ${others.length ? festivalCards(others) : '<p class="muted">全部都在規劃中。</p>'}
+    </section>`;
 }
 
 async function viewFestivalDetail(id) {
@@ -118,8 +128,9 @@ async function viewFestivalDetail(id) {
   return `
     <p><a href="#/festivals">← 音樂祭列表</a></p>
     <div class="head">
-      <h1>${esc(f.name)} <span class="pill s-${esc(f.status)}">${esc(opt('festivals', 'status', f.status))}</span></h1>
-      <span><button data-action="export-trip" data-id="${esc(f.id)}">📤 匯出行程</button>
+      <h1>${esc(f.name)} <span class="pill s-${esc(f.status)}">${esc(opt('festivals', 'status', f.status))}</span>${f.planning ? ' <span class="pill p-plan">📌 規劃中</span>' : ''}</h1>
+      <span><button data-action="toggle-planning" data-id="${esc(f.id)}" data-on="${f.planning ? '1' : ''}" class="${f.planning ? 'plan-on' : ''}">${f.planning ? '取消規劃' : '📌 標記待規劃'}</button>
+      <button data-action="export-trip" data-id="${esc(f.id)}">📤 匯出行程</button>
       <button data-edit="festivals" data-id="${esc(f.id)}">編輯</button>
       <button class="danger" data-del="festivals" data-id="${esc(f.id)}">刪除</button></span>
     </div>
@@ -184,9 +195,9 @@ async function viewRecords() {
 // ---------- 頁面：行前規劃 ----------
 async function viewPlans() {
   const [festivals, lodgings, transports] = await Promise.all(['festivals', 'lodgings', 'transports'].map((t) => store.list(t)));
-  const active = festivals.filter((f) => ['watching', 'going'].includes(f.status)).sort(byDate('start_date'));
-  if (!active.length) return '<h1>行前規劃</h1><p class="muted">沒有「關注中」或「確定參加」的音樂祭。</p>';
-  return `<h1>行前規劃</h1>
+  const active = festivals.filter((f) => f.planning).sort(byDate('start_date'));
+  if (!active.length) return '<h1>📌 行前規劃</h1><p class="muted">還沒有標記待規劃的音樂祭。到音樂祭頁面按「📌 標記待規劃」，就會出現在這裡。</p>';
+  return `<h1>📌 行前規劃 <span class="count">${active.length}</span></h1>
     ${active.map((f) => {
       const L = lodgings.filter((r) => r.festival_id === f.id);
       const T = transports.filter((r) => r.festival_id === f.id);
@@ -227,6 +238,7 @@ async function openForm(table, id, preset = {}) {
     const v = rec[f.key] ?? '';
     const req = f.required ? 'required' : '';
     switch (f.type) {
+      case 'checkbox': return `<label class="check-line"><input type="checkbox" name="${f.key}" ${v ? 'checked' : ''}> ${esc(f.text || '')}</label>`;
       case 'textarea': return `<textarea name="${f.key}" rows="3">${esc(v)}</textarea>`;
       case 'select': return `<select name="${f.key}">${f.options.map(([val, lab]) => `<option value="${val}" ${val === v ? 'selected' : ''}>${esc(lab)}</option>`).join('')}</select>`;
       case 'ref': return `<select name="${f.key}" ${req}><option value="">— 請選擇 —</option>${refs[f.ref].map((r) => `<option value="${esc(r.id)}" ${r.id === v ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select>`;
@@ -239,7 +251,7 @@ async function openForm(table, id, preset = {}) {
 
   $dialog.innerHTML = `<form method="dialog">
     <h2>${id ? '編輯' : '新增'}${def.label}</h2>
-    ${def.fields.map((f) => `<label class="field" ${f.showIf ? `data-show-if='${esc(JSON.stringify(f.showIf))}'` : ''}><span>${esc(f.label)}${f.required ? ' *' : ''}${f.remind ? ' <small class="remind">⏰ 提醒日</small>' : ''}</span>${input(f)}${f.hint ? `<small class="muted">${esc(f.hint)}</small>` : ''}</label>`).join('')}
+    ${def.fields.map((f) => `<${f.type === 'checkbox' ? 'div' : 'label'} class="field" ${f.showIf ? `data-show-if='${esc(JSON.stringify(f.showIf))}'` : ''}><span>${esc(f.label)}${f.required ? ' *' : ''}${f.remind ? ' <small class="remind">⏰ 提醒日</small>' : ''}</span>${input(f)}${f.hint ? `<small class="muted">${esc(f.hint)}</small>` : ''}</${f.type === 'checkbox' ? 'div' : 'label'}>`).join('')}
     <div class="actions-bar"><button value="cancel" formnovalidate>取消</button><button value="ok" class="primary">儲存</button></div>
   </form>`;
   // 依其他欄位決定是否顯示（例如開車才有停車費、ETC）
@@ -257,6 +269,7 @@ async function openForm(table, id, preset = {}) {
     const values = {};
     for (const f of def.fields) {
       if (f.type === 'multiref') { values[f.key] = fd.getAll(f.key); continue; }
+      if (f.type === 'checkbox') { values[f.key] = fd.get(f.key) === 'on'; continue; }
       if ($form.querySelector(`[name="${f.key}"]`)?.closest('[hidden]')) { values[f.key] = null; continue; } // 隱藏的欄位清空
       const raw = fd.get(f.key);
       values[f.key] = raw === '' || raw == null ? null : f.type === 'number' ? Number(raw) : raw;
@@ -280,6 +293,10 @@ document.addEventListener('click', async (e) => {
       if (location.hash.startsWith('#/festivals/') && b.dataset.del === 'festivals') location.hash = '#/festivals';
       else render();
     }
+  } else if (b.dataset.action === 'toggle-planning') {
+    b.disabled = true;
+    await store.save('festivals', b.dataset.id, { planning: !b.dataset.on });
+    render();
   } else if (b.dataset.action === 'export-trip') {
     openExport(b.dataset.id);
   } else if (b.dataset.action === 'export') {

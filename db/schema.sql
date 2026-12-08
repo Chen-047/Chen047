@@ -19,6 +19,7 @@ create table festivals (
   city             text,
   venue            text,
   status           text not null default 'watching' check (status in ('watching','going','done','skip')),
+  planning         boolean not null default false, -- 📌 待規劃：出現在「規劃中」與行前規劃
   ticket_sale_date date,        -- [P2] 推播提醒：售票日
   official_url     text,        -- [P2] 爬蟲來源
   ticket_url       text,        -- [P2] 爬蟲來源
