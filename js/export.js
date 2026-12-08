@@ -9,6 +9,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const opt = (table, key, v) => optionLabel(TABLES[table].fields.find((f) => f.key === key), v);
 const money = (n) => `NT$ ${Math.round(n).toLocaleString('zh-TW')}`;
 const fmtDT = (d) => (d ? d.replace('T', ' ').slice(0, 16) : '');
+const APP_VERSION = document.querySelector('meta[name=app-version]')?.content || 'dev';
 const today = () => new Date().toISOString().slice(0, 10);
 
 // 交通方式預設：自己開車、其他 → 大家平分；買票的 → 每人各付
@@ -139,7 +140,7 @@ function card(f, lineup, lodgings, transports, state) {
 function loadHtml2canvas() {
   if (window.html2canvas) return Promise.resolve(window.html2canvas);
   return new Promise((resolve, reject) => {
-    const s = Object.assign(document.createElement('script'), { src: 'js/vendor/html2canvas.min.js' });
+    const s = Object.assign(document.createElement('script'), { src: `js/vendor/html2canvas.min.js?v=${APP_VERSION}` });
     s.onload = () => resolve(window.html2canvas);
     s.onerror = () => reject(new Error('圖片工具載入失敗'));
     document.head.appendChild(s);
