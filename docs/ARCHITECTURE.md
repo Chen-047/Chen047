@@ -78,5 +78,6 @@ festivals 1 ──< festival_artists >── 1 artists
 
 - **M1（12/18）**：本架構 + localStorage 雛型 → 確認欄位與畫面後凍結。
 - **M2（12/31）**：✅ 2026-12-07 已串接 Supabase 專案 `personlife-music`（首爾 ap-northeast-2），`config.js` 已切換為 `supabase`，手機／電腦跨裝置同步測試通過。
-  - ⚠ 依決議**暫不做登入**：任何知道網址的人都能讀寫資料（repo 為公開）。資料表已保留 `owner_id` 欄位，日後加登入只需更換 RLS 政策（見 `db/schema.sql` 註解）。
+  - 登入：Supabase Auth（Email + 密碼），前端 `js/auth.js` 直接呼叫 REST API（不需 SDK），自動續期 token。不開放註冊，帳號由 Supabase 後台建立。
+  - 權限：RLS 政策 `owner_id = auth.uid()`，只授權給 authenticated，anon 無權限（`db/002_login_lockdown.sql`）。
 - **M3（1/31）**：輸入正式資料、抽查 10 筆（日期與地點準確率需達 95% 以上）、手機／電腦驗收，GitHub Pages 上線。

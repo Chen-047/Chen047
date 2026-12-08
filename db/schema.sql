@@ -110,9 +110,8 @@ create table transports (
 );
 
 -- updated_at triggers + RLS
--- ⚠ 目前「不做登入」：政策允許任何持有網址與 publishable key 的人讀寫。
---   之後要加登入時，把下方 policy 換成：
---   using (owner_id = auth.uid()) with check (owner_id = auth.uid())，並只授權給 authenticated。
+-- 下方為建表當時（尚未登入）的開放政策；加上登入後已由 db/002_login_lockdown.sql
+-- 改為「只有已登入且 owner_id = 自己」可讀寫，anon 無任何權限。
 do $$
 declare t text;
 begin

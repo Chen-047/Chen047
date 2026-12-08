@@ -3,9 +3,10 @@ import { CONFIG } from './config.js';
 import { TABLES, CASCADE } from './schema.js';
 import { createLocalAdapter } from './adapters/local.js';
 import { createSupabaseAdapter } from './adapters/supabase.js';
+import { auth } from './auth.js';
 
 const db = CONFIG.backend === 'supabase'
-  ? createSupabaseAdapter(CONFIG.supabase)
+  ? createSupabaseAdapter({ ...CONFIG.supabase, auth })
   : createLocalAdapter();
 
 function multirefFields(table) {

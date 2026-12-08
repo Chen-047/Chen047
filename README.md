@@ -19,7 +19,8 @@ Repo → Settings → Pages → Source 選 `main` 分支根目錄，即可取得
 ## 資料儲存
 
 - 資料存在 Supabase 雲端資料庫（專案 `personlife-music`），手機與電腦同步。
-- 目前**沒有登入**：知道網址的人都能看到、修改資料，請勿存放敏感個資。
+- 需要**登入**才能使用（Supabase Auth，Email + 密碼，不開放註冊）。資料庫以 RLS 限制只能讀寫自己帳號的資料。
+- 忘記密碼：登入頁按「忘記密碼？」，到信箱點連結回網站後，在「設定」頁設新密碼。
 - 資料庫結構見 `db/schema.sql`；想離線試玩可把 `js/config.js` 的 `backend` 改成 `'local'`。
 
 架構細節見 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。

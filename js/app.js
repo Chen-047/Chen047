@@ -3,6 +3,7 @@ import { store } from './store.js';
 import { TABLES, optionLabel, carCosts, parkingUrl } from './schema.js';
 import { openExport } from './export.js';
 import { initTheme } from './theme.js';
+import { auth } from './auth.js';
 
 const $app = document.getElementById('app');
 const $dialog = document.getElementById('form-dialog');
@@ -36,6 +37,9 @@ const routes = [
 ];
 
 async function render() {
+  // 未登入：只顯示登入畫面
+  document.body.classList.toggle('logged-out', auth.enabled && !auth.signedIn);
+  if (auth.enabled && !auth.signedIn) { $app.innerHTML = viewLogin(); return; }
   const hash = location.hash || '#/';
   document.querySelectorAll('nav a').forEach((a) => {
     const target = a.getAttribute('href');
@@ -46,7 +50,10 @@ async function render() {
     if (m) {
       const loading = setTimeout(() => { $app.innerHTML = '<p class="muted">載入中…</p>'; }, 150);
       try { $app.innerHTML = await view(...m.slice(1)); }
-      catch (e) { $app.innerHTML = `<p class="error">載入失敗：${esc(e.message)}</p>`; }
+      catch (e) {
+        if (e.auth) { auth.clear(); loginNotice = e.message; return render(); }
+        $app.innerHTML = `<p class="error">載入失敗：${esc(e.message)}</p>`;
+      }
       finally { clearTimeout(loading); }
       return;
     }
@@ -54,6 +61,24 @@ async function render() {
   $app.innerHTML = '<p>找不到頁面</p>';
 }
 window.addEventListener('hashchange', render);
+
+// ---------- 頁面：登入 ----------
+let loginNotice = '';
+function viewLogin() {
+  const notice = loginNotice; loginNotice = '';
+  return `<section class="card login-card">
+    <h1>🎪 登入人生音樂</h1>
+    ${notice ? `<p class="notice">${esc(notice)}</p>` : ''}
+    <form data-form="login">
+      <label class="field"><span>Email</span><input type="email" name="email" autocomplete="username" required></label>
+      <label class="field"><span>密碼</span><input type="password" name="password" autocomplete="current-password" required></label>
+      <p class="error" data-msg></p>
+      <button class="primary" type="submit">登入</button>
+      <button type="button" class="linkish" data-action="forgot">忘記密碼？</button>
+    </form>
+    <p class="muted">這是個人網站，不開放註冊。</p>
+  </section>`;
+}
 
 // ---------- 頁面：總覽 ----------
 async function viewDashboard() {
@@ -215,6 +240,19 @@ async function viewPlans() {
 // ---------- 頁面：設定（備份） ----------
 async function viewSettings() {
   return `<h1>設定與備份</h1>
+    ${auth.enabled ? `<section class="card ${auth.recovering ? 'highlight' : ''}">
+      <h2>帳號</h2>
+      ${auth.recovering ? '<p class="notice">請設定新的密碼。</p>' : ''}
+      <p>登入帳號：<b>${esc(auth.user?.email || '')}</b></p>
+      <form data-form="password" class="pw-form">
+        <label class="field"><span>新密碼（至少 8 個字元）</span><input type="password" name="password" minlength="8" autocomplete="new-password" required></label>
+        <label class="field"><span>再輸入一次</span><input type="password" name="confirm" minlength="8" autocomplete="new-password" required></label>
+        <p class="error" data-msg></p>
+        <button type="submit">更改密碼</button>
+      </form>
+      <hr>
+      <button class="danger" data-action="logout">登出</button>
+    </section>` : ''}
     <section class="card">
       <p>目前資料儲存位置：<b>${store.backend === 'local' ? '此瀏覽器（localStorage）' : 'Supabase 雲端'}</b></p>
       ${store.backend === 'local' ? '<p class="muted">雛型階段資料只存在這台裝置的瀏覽器，清除瀏覽資料會遺失，請定期匯出備份。M2 串接 Supabase 後即可跨裝置同步。</p>' : ''}
@@ -293,6 +331,20 @@ document.addEventListener('click', async (e) => {
       if (location.hash.startsWith('#/festivals/') && b.dataset.del === 'festivals') location.hash = '#/festivals';
       else render();
     }
+  } else if (b.dataset.action === 'logout') {
+    if (!confirm('確定登出？')) return;
+    await auth.signOut();
+    location.hash = '#/';
+    render();
+  } else if (b.dataset.action === 'forgot') {
+    const form = b.closest('form');
+    const email = form.elements.email.value.trim();
+    const $msg = form.querySelector('[data-msg]');
+    if (!email) { $msg.textContent = '請先在上方輸入 Email'; return; }
+    b.disabled = true;
+    try { await auth.sendReset(email); $msg.className = 'ok'; $msg.textContent = '如果這個 Email 有帳號，重設密碼的信已寄出，請到信箱點連結。'; }
+    catch (err) { $msg.className = 'error'; $msg.textContent = err.message; }
+    finally { b.disabled = false; }
   } else if (b.dataset.action === 'toggle-planning') {
     b.disabled = true;
     await store.save('festivals', b.dataset.id, { planning: !b.dataset.on });
@@ -305,6 +357,33 @@ document.addEventListener('click', async (e) => {
     a.click();
   }
 });
+// 登入、改密碼表單
+document.addEventListener('submit', async (e) => {
+  const form = e.target.closest('form[data-form]');
+  if (!form) return;
+  e.preventDefault();
+  const $msg = form.querySelector('[data-msg]');
+  const btn = form.querySelector('button[type=submit]');
+  $msg.className = 'error'; $msg.textContent = '';
+  btn.disabled = true;
+  try {
+    if (form.dataset.form === 'login') {
+      await auth.signIn(form.elements.email.value.trim(), form.elements.password.value);
+      render();
+    } else if (form.dataset.form === 'password') {
+      if (form.elements.password.value !== form.elements.confirm.value) throw new Error('兩次輸入的密碼不一樣');
+      await auth.changePassword(form.elements.password.value);
+      auth.recovering = false;
+      form.reset();
+      $msg.className = 'ok'; $msg.textContent = '密碼已更新';
+    }
+  } catch (err) {
+    $msg.textContent = err.message;
+  } finally {
+    btn.disabled = false;
+  }
+});
+
 document.addEventListener('change', async (e) => {
   if (e.target.dataset.action !== 'import' || !e.target.files[0]) return;
   if (!confirm('匯入會覆蓋目前所有資料，確定？')) return;
@@ -314,4 +393,5 @@ document.addEventListener('change', async (e) => {
 });
 
 initTheme();
-render();
+if (auth.signedIn && !auth.user?.email) auth.loadUser().catch(() => {}).finally(render);
+else render();
