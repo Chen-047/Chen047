@@ -1,0 +1,106 @@
+// 登入：Supabase Auth（Email + 密碼），直接呼叫 REST API，不需 SDK
+// - 登入資訊存在此瀏覽器（localStorage），快到期時自動用 refresh token 續期
+// - 資料權限由資料庫 RLS 控制：只能讀寫自己帳號的資料
+import { CONFIG } from './config.js';
+
+const KEY = 'pmp001:session';
+const enabled = CONFIG.backend === 'supabase';
+const base = enabled ? `${CONFIG.supabase.url.replace(/\/$/, '')}/auth/v1` : '';
+
+let session = null;
+try { session = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { session = null; }
+let refreshing = null;
+
+const MESSAGES = {
+  invalid_credentials: '帳號或密碼錯誤',
+  email_not_confirmed: '這個 Email 尚未驗證',
+  over_request_rate_limit: '嘗試太多次，請稍後再試',
+  over_email_send_rate_limit: '寄信太頻繁，請稍後再試',
+  same_password: '新密碼不能和舊密碼相同',
+  weak_password: '密碼太簡單，請至少 8 個字元',
+  user_not_found: '找不到這個帳號',
+};
+
+async function call(path, { method = 'POST', body, token } = {}) {
+  const res = await fetch(`${base}/${path}`, {
+    method,
+    headers: {
+      apikey: CONFIG.supabase.anonKey,
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const code = data.error_code || data.error;
+    const msg = MESSAGES[code] || (/Invalid login/i.test(data.error_description || data.msg || '') ? MESSAGES.invalid_credentials : null);
+    throw Object.assign(new Error(msg || data.msg || data.error_description || `登入服務錯誤（${res.status}）`), { status: res.status, code });
+  }
+  return data;
+}
+
+function save(s) {
+  if (s && !s.expires_at && s.expires_in) s.expires_at = Math.floor(Date.now() / 1000) + s.expires_in;
+  session = s ? { access_token: s.access_token, refresh_token: s.refresh_token, expires_at: s.expires_at, user: { id: s.user?.id, email: s.user?.email } } : null;
+  if (session) localStorage.setItem(KEY, JSON.stringify(session));
+  else localStorage.removeItem(KEY);
+}
+
+async function refresh() {
+  if (!session?.refresh_token) { save(null); return; }
+  refreshing ||= call('token?grant_type=refresh_token', { body: { refresh_token: session.refresh_token } })
+    .then(save)
+    .catch((e) => { if (e.status >= 400 && e.status < 500) save(null); else throw e; }) // 網路斷線時保留，下次再試
+    .finally(() => { refreshing = null; });
+  return refreshing;
+}
+
+// 忘記密碼信的連結會回到網站並在網址 # 後帶 access_token&type=recovery
+function readRecoveryLink() {
+  const h = location.hash;
+  if (!h.includes('access_token=')) return false;
+  const p = new URLSearchParams(h.slice(1));
+  if (!p.get('access_token')) return false;
+  save({ access_token: p.get('access_token'), refresh_token: p.get('refresh_token'), expires_in: Number(p.get('expires_in')) || 3600, user: {} });
+  history.replaceState(null, '', location.pathname + location.search + '#/settings');
+  return p.get('type') === 'recovery';
+}
+
+export const auth = {
+  enabled,
+  recovering: enabled && readRecoveryLink(),
+  get user() { return session?.user || null; },
+  get signedIn() { return !!session; },
+
+  async signIn(email, password) {
+    save(await call('token?grant_type=password', { body: { email, password } }));
+  },
+  async signOut() {
+    const token = session?.access_token;
+    save(null);
+    if (token) await call('logout', { token }).catch(() => {});
+  },
+  // 給資料庫請求用：快過期（1 分鐘內）就先續期
+  async getToken() {
+    if (!session) return null;
+    if (session.expires_at - 60 < Date.now() / 1000) await refresh();
+    return session?.access_token || null;
+  },
+  async forceRefresh() { await refresh(); return session?.access_token || null; },
+  clear() { save(null); },
+  async loadUser() {
+    const token = await this.getToken();
+    if (!token) return;
+    const u = await call('user', { method: 'GET', token });
+    session.user = { id: u.id, email: u.email };
+    localStorage.setItem(KEY, JSON.stringify(session));
+  },
+  async changePassword(password) {
+    await call('user', { method: 'PUT', body: { password }, token: await this.getToken() });
+  },
+  async sendReset(email) {
+    const back = location.origin + location.pathname;
+    await call(`recover?redirect_to=${encodeURIComponent(back)}`, { body: { email } });
+  },
+};

@@ -47,6 +47,18 @@ h2 { font-size: 1.1rem; margin: 0 0 .75rem; }
 .plan-group { background: rgba(28, 126, 214, .06); border: 1px dashed rgba(28, 126, 214, .45); border-radius: var(--radius); padding: 1rem 1rem .25rem; }
 .count { display: inline-block; min-width: 1.6rem; text-align: center; font-size: .8rem; padding: 0 .45rem; border-radius: 999px; background: var(--line); color: var(--text); vertical-align: middle; font-weight: 500; }
 button.plan-on { color: #1c7ed6; border-color: #1c7ed6; }
+/* 登入 */
+body.logged-out header nav { display: none; }
+.login-card { max-width: 400px; margin: 2rem auto; }
+.login-card h1 { font-size: 1.3rem; }
+.login-card button.primary { width: 100%; padding: .65rem; }
+button.linkish { border: 0; background: none; color: var(--accent); padding: .5rem 0; font-size: .9rem; }
+.notice { background: var(--accent-soft); color: var(--accent); padding: .5rem .75rem; border-radius: 8px; }
+p.ok { color: var(--ok); }
+p[data-msg]:empty { display: none; }
+.card.highlight { border: 2px solid var(--accent); }
+.pw-form { max-width: 360px; }
+hr { border: 0; border-top: 1px solid var(--line); margin: 1rem 0; }
 .check-line { display: flex; align-items: center; gap: .5rem; font-weight: 400; cursor: pointer; }
 
 .timeline { list-style: none; padding: 0; margin: 0; }
