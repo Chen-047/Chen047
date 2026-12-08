@@ -1,6 +1,8 @@
 // 主程式：hash 路由 + 各頁面 + 共用表單
 import { store } from './store.js';
 import { TABLES, optionLabel } from './schema.js';
+import { openExport } from './export.js';
+import { initTheme } from './theme.js';
 
 const $app = document.getElementById('app');
 const $dialog = document.getElementById('form-dialog');
@@ -115,7 +117,8 @@ async function viewFestivalDetail(id) {
     <p><a href="#/festivals">← 音樂祭列表</a></p>
     <div class="head">
       <h1>${esc(f.name)} <span class="pill s-${esc(f.status)}">${esc(opt('festivals', 'status', f.status))}</span></h1>
-      <span><button data-edit="festivals" data-id="${esc(f.id)}">編輯</button>
+      <span><button data-action="export-trip" data-id="${esc(f.id)}">📤 匯出行程</button>
+      <button data-edit="festivals" data-id="${esc(f.id)}">編輯</button>
       <button class="danger" data-del="festivals" data-id="${esc(f.id)}">刪除</button></span>
     </div>
     <section class="card">
@@ -146,7 +149,7 @@ const lodgingRow = (r) => `<div><b>${esc(r.name)}</b> <span class="pill">${esc(o
 const transportRow = (r) => `<div><b>${esc(opt('transports', 'direction', r.direction))}・${esc(opt('transports', 'mode', r.mode))}</b> <span class="pill">${esc(opt('transports', 'status', r.status))}</span>
   <div class="muted">${esc(fmtDate(r.depart_at))}・${esc(r.from_place || '?')} → ${esc(r.to_place || '?')}${r.price ? `・$${esc(r.price)}` : ''} ${link(r.booking_url, '訂票頁')}</div></div>`;
 const recordRow = (r) => `<div><b>${esc(r.attended_date || '日期未填')}</b> ${r.rating ? '★'.repeat(Number(r.rating)) : ''}
-  ${r.highlights ? `<div class="muted pre">${esc(r.highlights)}</div>` : ''}${r.memo ? `<div class="pre">${esc(r.memo)}</div>` : ''} ${link(r.album_url, '相簿')}</div>`;
+  ${r.highlights ? `<div class="muted pre">${esc(r.highlights)}</div>` : ''}${r.memo ? `<div class="pre">${esc(r.memo)}</div>` : ''}</div>`;
 
 // ---------- 頁面：藝人 ----------
 async function viewArtists() {
@@ -262,6 +265,8 @@ document.addEventListener('click', async (e) => {
       if (location.hash.startsWith('#/festivals/') && b.dataset.del === 'festivals') location.hash = '#/festivals';
       else render();
     }
+  } else if (b.dataset.action === 'export-trip') {
+    openExport(b.dataset.id);
   } else if (b.dataset.action === 'export') {
     const blob = new Blob([JSON.stringify(await store.exportAll(), null, 2)], { type: 'application/json' });
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `music-fest-backup-${today()}.json` });
@@ -276,4 +281,5 @@ document.addEventListener('change', async (e) => {
   render();
 });
 
+initTheme();
 render();
