@@ -1,6 +1,6 @@
 // 匯出行程：彙整一場音樂祭的住房、交通與費用分攤，輸出成圖片或 PDF
 import { store } from './store.js';
-import { TABLES, optionLabel } from './schema.js';
+import { TABLES, optionLabel, carCosts } from './schema.js';
 
 const $dialog = document.getElementById('export-dialog');
 const $print = document.getElementById('print-area');
@@ -28,10 +28,14 @@ export async function openExport(festivalId) {
   // 費用項目：每筆可切換「平分」或「每人各付」
   const items = [
     ...lodgings.map((r) => ({ label: `住房・${r.name}`, price: Number(r.price) || 0, split: true })),
-    ...transports.map((r) => ({
-      label: `交通・${opt('transports', 'direction', r.direction)} ${opt('transports', 'mode', r.mode)}`,
-      price: Number(r.price) || 0, split: SHARED_MODES.includes(r.mode),
-    })),
+    // 開車拆成油錢、停車費、ETC 各一筆
+    ...transports.flatMap((r) => {
+      const base = `交通・${opt('transports', 'direction', r.direction)} ${opt('transports', 'mode', r.mode)}`;
+      const costs = carCosts(r);
+      return (costs.length ? costs : [['', 0]]).map(([k, v]) => ({
+        label: k ? `${base}・${k}` : base, price: v, split: SHARED_MODES.includes(r.mode),
+      }));
+    }),
   ];
   const state = { friends: 0, ticket: 0, items };
 
@@ -119,7 +123,8 @@ function card(f, lineup, lodgings, transports, state) {
     <h2>🚄 交通</h2>
     ${transports.length ? transports.map((r) => `<div class="ec-item">
       <b>${esc(opt('transports', 'direction', r.direction))}・${esc(opt('transports', 'mode', r.mode))}</b>（${esc(opt('transports', 'status', r.status))}）
-      <div>${esc(fmtDT(r.depart_at) || '時間未定')}　${esc(r.from_place || '?')} → ${esc(r.to_place || '?')}${r.price ? `　${money(r.price)}` : ''}</div>
+      <div>${esc(fmtDT(r.depart_at) || '時間未定')}　${esc(r.from_place || '?')} → ${esc(r.to_place || '?')}　${carCosts(r).map(([k, v]) => `${k}${k ? ' ' : ''}${money(v)}`).join('＋')}</div>
+      ${r.mode === 'car' && r.parking_place ? `<div class="ec-sub">🅿️ 停車：${esc(r.parking_place)}</div>` : ''}
     </div>`).join('') : '<p class="ec-sub">尚未規劃</p>'}
     <h2>💰 費用分攤</h2>
     ${c.rows.length ? `<table>

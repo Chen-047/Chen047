@@ -56,6 +56,8 @@ h2 { font-size: 1.1rem; margin: 0 0 .75rem; }
 .kv { display: grid; grid-template-columns: 6rem 1fr; gap: .4rem .75rem; margin: 0; }
 .kv dt { color: var(--muted); }
 .kv dd { margin: 0; }
+a.parking { white-space: nowrap; font-size: .9rem; }
+.field[hidden] { display: none; }
 
 button, .button { font: inherit; cursor: pointer; border: 1px solid var(--line); background: var(--card); color: var(--text); padding: .45rem .9rem; border-radius: 8px; display: inline-block; }
 button:hover, .button:hover { border-color: var(--accent); }
