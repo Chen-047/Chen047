@@ -157,8 +157,7 @@ async function viewArtists() {
     <div class="head"><h1>目標藝人</h1><button data-new="artists">＋ 新增</button></div>
     ${artists.length ? `<ul class="rows card">${artists.map((a) => {
       const fs = festivals.filter((f) => f.artist_ids.includes(a.id));
-      return `<li><div><b>${esc(a.name)}</b> <span class="pill p-${esc(a.priority)}">${esc(opt('artists', 'priority', a.priority))}</span>
-        <span class="muted">${esc(a.genre || '')}</span> ${link(a.official_url)}
+      return `<li><div><b>${esc(a.name)}</b> <span class="pill p-${esc(a.priority)}">${esc(opt('artists', 'priority', a.priority))}</span> ${link(a.official_url)}
         <div class="muted">出演：${fs.map((f) => `<a href="#/festivals/${esc(f.id)}">${esc(f.name)}</a>`).join('、') || '—'}</div></div>${rowActions('artists', a.id)}</li>`;
     }).join('')}</ul>` : '<p class="muted">尚未新增藝人。</p>'}`;
 }

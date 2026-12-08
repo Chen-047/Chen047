@@ -27,7 +27,6 @@ export const TABLES = {
     titleField: 'name',
     fields: [
       { key: 'name', label: '藝人名稱', type: 'text', required: true },
-      { key: 'genre', label: '曲風', type: 'text' },
       { key: 'priority', label: '關注程度', type: 'select', options: [['high', '必看'], ['mid', '想看'], ['low', '有空再看']], default: 'mid' },
       { key: 'official_url', label: '官方連結', type: 'url' },
       { key: 'note', label: '備註', type: 'textarea' },
