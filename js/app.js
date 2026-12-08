@@ -206,6 +206,10 @@ async function viewSettings() {
       ${store.backend === 'local' ? '<p class="muted">雛型階段資料只存在這台裝置的瀏覽器，清除瀏覽資料會遺失，請定期匯出備份。M2 串接 Supabase 後即可跨裝置同步。</p>' : ''}
       <button data-action="export">匯出 JSON</button>
       <label class="button">匯入 JSON<input type="file" accept="application/json" data-action="import" hidden></label>
+    </section>
+    <section class="card">
+      <p>網站版本：<b>${esc(document.querySelector('meta[name=app-version]')?.content || '開發版')}</b></p>
+      <p class="muted">更新後若畫面怪怪的（新舊功能混在一起），重新整理一次即可；版本號變了代表已載入最新版。</p>
     </section>`;
 }
 

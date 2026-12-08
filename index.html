@@ -3,12 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="app-version" content="2026.12.08-1">
   <title>人生音樂 · 個人音樂祭</title>
   <script>
     // 在畫面出現前套用主題，避免閃一下
     (function () { var t = localStorage.getItem('pmp001:theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; })();
   </script>
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=2026.12.08-1">
 </head>
 <body>
   <header>
@@ -27,6 +28,21 @@
   <dialog id="form-dialog"></dialog>
   <dialog id="export-dialog" class="wide"></dialog>
   <div id="print-area"></div>
-  <script type="module" src="js/app.js"></script>
+  <!-- 版本號：每次更新後執行 python3 scripts/bump-version.py，讓瀏覽器一次換成新檔案 -->
+  <script type="importmap">
+  {
+    "imports": {
+      "./js/app.js": "./js/app.js?v=2026.12.08-1",
+      "./js/store.js": "./js/store.js?v=2026.12.08-1",
+      "./js/schema.js": "./js/schema.js?v=2026.12.08-1",
+      "./js/config.js": "./js/config.js?v=2026.12.08-1",
+      "./js/export.js": "./js/export.js?v=2026.12.08-1",
+      "./js/theme.js": "./js/theme.js?v=2026.12.08-1",
+      "./js/adapters/local.js": "./js/adapters/local.js?v=2026.12.08-1",
+      "./js/adapters/supabase.js": "./js/adapters/supabase.js?v=2026.12.08-1"
+    }
+  }
+  </script>
+  <script type="module" src="js/app.js?v=2026.12.08-1"></script>
 </body>
 </html>
