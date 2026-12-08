@@ -4,6 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>人生音樂 · 個人音樂祭</title>
+  <script>
+    // 在畫面出現前套用主題，避免閃一下
+    (function () { var t = localStorage.getItem('pmp001:theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; })();
+  </script>
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -17,9 +21,12 @@
       <a href="#/records">參加紀錄</a>
       <a href="#/settings">設定</a>
     </nav>
+    <button type="button" class="theme-toggle" id="theme-toggle" title="切換顯示模式"></button>
   </header>
   <main id="app"><p class="muted">載入中…</p></main>
   <dialog id="form-dialog"></dialog>
+  <dialog id="export-dialog" class="wide"></dialog>
+  <div id="print-area"></div>
   <script type="module" src="js/app.js"></script>
 </body>
 </html>

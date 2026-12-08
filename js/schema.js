@@ -41,7 +41,6 @@ export const TABLES = {
       { key: 'rating', label: '評分（1-5）', type: 'number', min: 1, max: 5 },
       { key: 'highlights', label: '看了哪些演出', type: 'textarea' },
       { key: 'memo', label: '回憶 / 心得', type: 'textarea' },
-      { key: 'album_url', label: '相簿連結', type: 'url' },
     ],
   },
   lodgings: {

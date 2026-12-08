@@ -61,7 +61,6 @@ create table attendances (
   rating        smallint check (rating between 1 and 5),
   highlights    text,
   memo          text,
-  album_url     text,
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now()
 );
