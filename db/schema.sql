@@ -33,7 +33,6 @@ create table artists (
   id           uuid primary key default gen_random_uuid(),
   owner_id     uuid default auth.uid() references auth.users(id), -- 預留：加登入時使用
   name         text not null,
-  genre        text,
   priority     text not null default 'mid' check (priority in ('high','mid','low')),
   official_url text,
   note         text,
