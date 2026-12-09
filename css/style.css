@@ -126,6 +126,18 @@ dialog.wide { width: min(820px, 98vw); }
 /* 手機：預覽縮小顯示整張卡片（下載的圖片仍是原尺寸） */
 @media (max-width: 760px) { .export-preview .export-card { zoom: .45; } }
 
+/* ---------- 找住房 ---------- */
+.head-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+.search-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 .75rem; }
+.search-grid .wide { grid-column: 1 / -1; }
+.search-summary { background: var(--accent-soft); border-radius: 8px; padding: .5rem .8rem; margin: .25rem 0 .75rem; }
+.search-summary p { margin: .15rem 0; }
+.search-links { display: grid; grid-template-columns: repeat(2, 1fr); gap: .5rem; margin-bottom: .5rem; }
+.search-link { display: flex; flex-direction: column; gap: .15rem; border: 1px solid var(--line); border-radius: 10px; padding: .6rem .8rem; color: var(--text); background: var(--card); }
+.search-link:hover { border-color: var(--accent); text-decoration: none; }
+.search-link b { color: var(--accent); }
+@media (max-width: 600px) { .search-grid, .search-links { grid-template-columns: 1fr; } }
+
 /* 匯出卡片固定淺色，不受深色模式影響 */
 .export-card { width: 720px; background: #fff; color: #1f1d1a; padding: 32px 36px; font-family: system-ui, -apple-system, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif; line-height: 1.6; }
 .export-card .ec-head { border-bottom: 3px solid #d9480f; padding-bottom: 12px; margin-bottom: 8px; }
