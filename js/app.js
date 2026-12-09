@@ -4,6 +4,7 @@ import { TABLES, optionLabel, carCosts, parkingUrl } from './schema.js';
 import { openExport } from './export.js';
 import { openLodgingSearch } from './lodging-search.js';
 import { openTransitSearch } from './transit-search.js';
+import { estimateFare } from './fares.js';
 import { initTheme } from './theme.js';
 import { auth } from './auth.js';
 
@@ -16,10 +17,14 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const field = (table, key) => TABLES[table].fields.find((f) => f.key === key);
 const opt = (table, key, v) => optionLabel(field(table, key), v);
 const today = () => new Date().toISOString().slice(0, 10);
-const fmtDate = (d) => (d ? d.replace('T', ' ').slice(0, 16) : '—');
+const fmtDate = (d) => (d ? d.replace('T', ' ').slice(0, 16).replace(/ 00:00$/, '') : '—'); // 00:00 代表沒填時間
 const byDate = (k) => (a, b) => (a[k] || '9999').localeCompare(b[k] || '9999');
 const parkingLink = (place) => (place ? `<a class="parking" href="${esc(parkingUrl(place))}" target="_blank" rel="noopener">🅿️ 附近停車場</a>` : '');
-const costText = (r) => carCosts(r).map(([k, v]) => `${k ? `${k} ` : ''}$${v.toLocaleString('zh-TW')}`).join('＋');
+const costText = (r) => {
+  const t = carCosts(r).map(([k, v]) => `${k ? `${k} ` : ''}$${v.toLocaleString('zh-TW')}`).join('＋');
+  const est = !t && estimateFare(r);
+  return t || (est ? `約 $${est.toLocaleString('zh-TW')}／人（標準車廂試算）` : '');
+};
 const link = (url, text = '連結') => (url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(text)}</a>` : '');
 const daysUntil = (d) => Math.round((new Date(d) - new Date(today())) / 86400000);
 

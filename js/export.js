@@ -1,6 +1,7 @@
 // 匯出行程：彙整一場活動的住房、交通與費用分攤，輸出成圖片或 PDF
 import { store } from './store.js';
 import { TABLES, optionLabel, carCosts } from './schema.js';
+import { estimateFare } from './fares.js';
 
 const $dialog = document.getElementById('export-dialog');
 const $print = document.getElementById('print-area');
@@ -8,7 +9,7 @@ const $print = document.getElementById('print-area');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const opt = (table, key, v) => optionLabel(TABLES[table].fields.find((f) => f.key === key), v);
 const money = (n) => `NT$ ${Math.round(n).toLocaleString('zh-TW')}`;
-const fmtDT = (d) => (d ? d.replace('T', ' ').slice(0, 16) : '');
+const fmtDT = (d) => (d ? d.replace('T', ' ').slice(0, 16).replace(/ 00:00$/, '') : ''); // 00:00 代表沒填時間
 const APP_VERSION = document.querySelector('meta[name=app-version]')?.content || 'dev';
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -30,7 +31,9 @@ export async function openExport(festivalId) {
     // 開車拆成油錢、停車費、ETC 各一筆
     ...transports.flatMap((r) => {
       const base = `交通・${opt('transports', 'direction', r.direction)} ${opt('transports', 'mode', r.mode)}`;
-      const costs = carCosts(r);
+      let costs = carCosts(r);
+      const est = !costs.length && estimateFare(r);
+      if (est) costs = [['試算', est]];
       return (costs.length ? costs : [['', 0]]).map(([k, v]) => ({
         label: k ? `${base}・${k}` : base, price: v, split: SHARED_MODES.includes(r.mode),
       }));
@@ -121,7 +124,7 @@ function card(f, lodgings, transports, state) {
     <h2>🚄 交通</h2>
     ${transports.length ? transports.map((r) => `<div class="ec-item">
       <b>${esc(opt('transports', 'direction', r.direction))}・${esc(opt('transports', 'mode', r.mode))}</b>（${esc(opt('transports', 'status', r.status))}）
-      <div>${esc(fmtDT(r.depart_at) || '時間未定')}　${esc(r.from_place || '?')} → ${esc(r.to_place || '?')}　${carCosts(r).map(([k, v]) => `${k}${k ? ' ' : ''}${money(v)}`).join('＋')}</div>
+      <div>${esc(fmtDT(r.depart_at) || '時間未定')}　${esc(r.from_place || '?')} → ${esc(r.to_place || '?')}　${carCosts(r).map(([k, v]) => `${k}${k ? ' ' : ''}${money(v)}`).join('＋') || (estimateFare(r) ? `約 ${money(estimateFare(r))}／人（標準車廂試算）` : '')}</div>
       ${r.mode === 'car' && r.parking_place ? `<div class="ec-sub">🅿️ 停車：${esc(r.parking_place)}</div>` : ''}
     </div>`).join('') : '<p class="ec-sub">尚未規劃</p>'}
     <h2>💰 費用分攤</h2>

@@ -2,6 +2,7 @@
 // - Google 地圖：官方 Maps URLs 支援帶入起訖點與「大眾運輸」，會一併規劃高鐵／台鐵與捷運轉乘
 // - 高鐵、台鐵、各地捷運官網：沒有公開的網址參數，開啟查詢頁並搭配「複製查詢條件」
 import { store } from './store.js';
+import { hsrFare } from './fares.js';
 
 const $dialog = document.getElementById('export-dialog');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -81,6 +82,14 @@ export function buildTransit(v) {
   return { fromSt, toSt, links, manual, text, warn };
 }
 
+const money = (n) => `NT$ ${n.toLocaleString('zh-TW')}`;
+function fareLine(v, r) {
+  if (v.mode !== 'hsr') return '<p class="muted">💰 台鐵票價依車種與路線而定，請在台鐵官網查詢後填入費用。</p>';
+  const fare = hsrFare(r.fromSt, r.toSt);
+  if (!fare) return '';
+  return `<p>💰 標準車廂對號座全票 <b>${money(fare)}</b>／人${v.people > 1 ? `，${v.people} 人共 ${money(fare * v.people)}` : ''}</p>`;
+}
+
 // opts: { record }（從某筆交通打開）或 { direction }
 export async function openTransitSearch(festivalId, { record, onSave } = {}) {
   const f = await store.get('festivals', festivalId);
@@ -146,6 +155,7 @@ export async function openTransitSearch(festivalId, { record, onSave } = {}) {
     $form.querySelector('[data-x=toSt]').placeholder = guessStation(v.mode, v.to) || '請填站名';
     $dialog.querySelector('[data-x=summary]').innerHTML = `
       <p>${v.mode === 'hsr' ? '🚄 高鐵' : '🚆 台鐵'}：<b>${esc(r.fromSt || '?')}</b> → <b>${esc(r.toSt || '?')}</b>${v.date ? `　📅 ${esc(v.date)}${v.time ? ` ${esc(v.time)} 後` : ''}` : ''}　👥 ${v.people} 人</p>
+      ${fareLine(v, r)}
       ${r.warn.map((w) => `<p class="error">${esc(w)}</p>`).join('')}`;
     $dialog.querySelector('[data-x=links]').innerHTML = r.links.length ? r.links.map(card).join('') : '<p class="muted">請先填目的地。</p>';
     $dialog.querySelector('[data-x=manual]').innerHTML = r.manual.map(card).join('');
@@ -179,6 +189,9 @@ export async function openTransitSearch(festivalId, { record, onSave } = {}) {
         to_place: r.toSt ? `${r.toSt}${v.mode === 'hsr' ? '（高鐵）' : '（台鐵）'}` : v.to,
         depart_at: v.date ? `${v.date}T${v.time || '00:00'}` : null,
       };
+      // 高鐵票價：新增時帶入；更新既有交通時只在還沒填費用時帶入，避免蓋掉自己填的金額
+      const fare = v.mode === 'hsr' ? hsrFare(r.fromSt, r.toSt) : null;
+      if (fare && (!record || !record.price)) values.price = fare;
       $dialog.close();
       await onSave(values);
     }
