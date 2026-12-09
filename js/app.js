@@ -3,6 +3,7 @@ import { store } from './store.js';
 import { TABLES, optionLabel, carCosts, parkingUrl } from './schema.js';
 import { openExport } from './export.js';
 import { openLodgingSearch } from './lodging-search.js';
+import { openTransitSearch } from './transit-search.js';
 import { initTheme } from './theme.js';
 import { auth } from './auth.js';
 
@@ -185,7 +186,7 @@ async function viewFestivalDetail(id) {
       </dl>
     </section>
     ${section('住房', 'lodgings', mine(lodgings).sort(byDate('check_in')), id, lodgingRow, `<button data-action="find-lodging" data-id="${esc(id)}">🔍 找住房</button>`)}
-    ${section('交通', 'transports', mine(transports).sort(byDate('depart_at')), id, transportRow)}
+    ${section('交通', 'transports', mine(transports).sort(byDate('depart_at')), id, transportRow, `<button data-action="find-transit" data-id="${esc(id)}">🚄 查時刻表</button>`)}
     ${section('參加紀錄', 'attendances', mine(records).sort(byDate('attended_date')), id, recordRow)}`;
 }
 
@@ -200,6 +201,7 @@ const rowActions = (table, id) => `<span class="actions"><button class="small" d
 const lodgingRow = (r) => `<div><b>${esc(r.name)}</b> <span class="pill">${esc(opt('lodgings', 'status', r.status))}</span>
   <div class="muted">${esc(r.check_in || '?')} → ${esc(r.check_out || '?')}${r.price ? `・$${esc(r.price)}` : ''}${r.cancel_deadline ? `・免費取消至 ${esc(r.cancel_deadline)}` : ''} ${link(r.booking_url, '訂房頁')} ${parkingLink(r.address || r.name)}</div></div>`;
 const transportRow = (r) => `<div><b>${esc(opt('transports', 'direction', r.direction))}・${esc(opt('transports', 'mode', r.mode))}</b> <span class="pill">${esc(opt('transports', 'status', r.status))}</span>
+  ${['hsr', 'train'].includes(r.mode) ? `<button class="small" data-action="find-transit" data-id="${esc(r.festival_id)}" data-record="${esc(r.id)}">🔍 查時刻</button>` : ''}
   <div class="muted">${esc(fmtDate(r.depart_at))}・${esc(r.from_place || '?')} → ${esc(r.to_place || '?')}${costText(r) ? `・${esc(costText(r))}` : ''} ${link(r.booking_url, '訂票頁')}</div>
   ${r.mode === 'car' && r.parking_place ? `<div class="muted">🅿️ 停車：${esc(r.parking_place)}</div>` : ''}</div>`;
 const recordRow = (r) => `<div><b>${esc(r.attended_date || '日期未填')}</b> ${r.rating ? '★'.repeat(Number(r.rating)) : ''}
@@ -367,6 +369,16 @@ document.addEventListener('click', async (e) => {
     b.disabled = true;
     await store.save('festivals', b.dataset.id, { planning: !b.dataset.on });
     render();
+  } else if (b.dataset.action === 'find-transit') {
+    const fid = b.dataset.id;
+    const record = b.dataset.record ? await store.get('transports', b.dataset.record) : null;
+    openTransitSearch(fid, {
+      record,
+      onSave: async (values) => {
+        if (record) { await store.save('transports', record.id, values); render(); }
+        else openForm('transports', null, { festival_id: fid, ...values });
+      },
+    });
   } else if (b.dataset.action === 'find-lodging') {
     openLodgingSearch(b.dataset.id, (preset) => openForm('lodgings', null, preset));
   } else if (b.dataset.action === 'export-trip') {
