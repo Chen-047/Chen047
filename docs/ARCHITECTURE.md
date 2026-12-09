@@ -44,10 +44,9 @@ docs/ARCHITECTURE.md    本文件
 
 | 路由 | 頁面 | 對應章程需求 |
 | :--- | :--- | :--- |
-| `#/` | 總覽：關鍵日期倒數、接下來的音樂祭 | 個人資訊彙整 |
-| `#/festivals` | 音樂祭列表 | 個人資訊彙整 |
-| `#/festivals/:id` | 音樂祭詳情：基本資訊、目標藝人、住房、交通、參加紀錄 | 三大需求整合 |
-| `#/artists` | 目標藝人（依關注程度排序，顯示出演場次） | 個人資訊彙整 |
+| `#/` | 總覽：關鍵日期倒數、接下來的活動 | 個人資訊彙整 |
+| `#/festivals` | 活動列表：規劃中／其他兩區，可依活動類型篩選 | 個人資訊彙整 |
+| `#/festivals/:id` | 活動詳情：基本資訊、住房、交通、參加紀錄、匯出行程 | 三大需求整合 |
 | `#/plans` | 行前規劃總表：各場次住房／交通完成度 | 行前規劃整理 |
 | `#/records` | 參加紀錄（評分、看了誰、心得、相簿連結） | 個人紀錄收集 |
 | `#/settings` | 儲存位置說明、JSON 匯出／匯入備份 | 維運 |
@@ -55,20 +54,20 @@ docs/ARCHITECTURE.md    本文件
 ## 5. 資料模型
 
 ```
-festivals 1 ──< festival_artists >── 1 artists
+festivals   活動（category：音樂祭／演唱會／展覽／運動賽事／旅行／其他）
     │
     ├──< attendances   參加紀錄
     ├──< lodgings      住房
     └──< transports    交通（去程／回程／當地）
 ```
 
-刪除音樂祭時，其陣容關聯、住房、交通、參加紀錄一併刪除。
+刪除活動時，其住房、交通、參加紀錄一併刪除。
+（2026-12-09 起網站改為記錄各類活動，移除目標藝人；資料表名稱仍沿用 `festivals`。）
 
 ### Phase 2 預留
 
 | 擴充項目 | 預留設計 |
 | :--- | :--- |
-| 中型活動 | `festivals.scale`（large / medium） |
 | 推播提醒 | 關鍵日期欄位：`ticket_sale_date`、`start_date`、`booking_deadline`、`cancel_deadline`、`booking_open_date`，及各表 `reminder_note`；`schema.js` 中標 `remind: true`；SQL 的 `upcoming_reminders` view 可直接給排程腳本（如 GitHub Actions + Telegram Bot）查詢 |
 | 自動爬蟲 | `festivals.official_url`、`festivals.ticket_url` 統一維護 |
 

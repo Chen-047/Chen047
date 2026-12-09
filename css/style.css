@@ -41,6 +41,11 @@ h2 { font-size: 1.1rem; margin: 0 0 .75rem; }
 .s-going, .p-high { background: var(--accent); color: #fff; }
 .s-done { background: var(--ok); color: #fff; }
 .s-skip { opacity: .6; }
+.pill.cat { background: transparent; border: 1px solid var(--line); color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 1rem; }
+.chip { border-radius: 999px; padding: .3rem .8rem; font-size: .9rem; }
+.chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.chip.on .count { background: rgba(255, 255, 255, .25); color: #fff; }
 .p-plan { background: #1c7ed6; color: #fff; }
 .tile.planning { border: 2px solid #1c7ed6; box-shadow: 0 0 0 3px rgba(28, 126, 214, .12); }
 .group { margin-bottom: 1.5rem; }

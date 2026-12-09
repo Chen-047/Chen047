@@ -8,12 +8,12 @@ create or replace function set_updated_at() returns trigger
   language plpgsql set search_path = '' as $$
 begin new.updated_at = now(); return new; end; $$;
 
--- ========== 音樂祭 ==========
+-- ========== 活動 ==========
 create table festivals (
   id               uuid primary key default gen_random_uuid(),
   owner_id         uuid default auth.uid() references auth.users(id), -- 預留：加登入時使用
   name             text not null,
-  scale            text not null default 'large' check (scale in ('large','medium')), -- [P2] 中型活動擴充
+  category         text not null default 'music_fest' check (category in ('music_fest','concert','exhibition','sports','travel','other')), -- 活動類型
   start_date       date,
   end_date         date,
   city             text,
@@ -27,30 +27,6 @@ create table festivals (
   note             text,
   created_at       timestamptz not null default now(),
   updated_at       timestamptz not null default now()
-);
-
--- ========== 目標藝人 ==========
-create table artists (
-  id           uuid primary key default gen_random_uuid(),
-  owner_id     uuid default auth.uid() references auth.users(id), -- 預留：加登入時使用
-  name         text not null,
-  priority     text not null default 'mid' check (priority in ('high','mid','low')),
-  official_url text,
-  note         text,
-  created_at   timestamptz not null default now(),
-  updated_at   timestamptz not null default now()
-);
-
--- ========== 音樂祭 × 藝人（陣容，多對多）==========
-create table festival_artists (
-  id          uuid primary key default gen_random_uuid(),
-  owner_id    uuid default auth.uid() references auth.users(id), -- 預留：加登入時使用
-  festival_id uuid not null references festivals(id) on delete cascade,
-  artist_id   uuid not null references artists(id) on delete cascade,
-  performance_date date,        -- 預留：演出日
-  created_at  timestamptz not null default now(),
-  updated_at  timestamptz not null default now(),
-  unique (festival_id, artist_id)
 );
 
 -- ========== 參加紀錄 ==========
@@ -115,7 +91,7 @@ create table transports (
 do $$
 declare t text;
 begin
-  foreach t in array array['festivals','artists','festival_artists','attendances','lodgings','transports'] loop
+  foreach t in array array['festivals','attendances','lodgings','transports'] loop
     execute format('create trigger trg_%1$s_updated before update on %1$s for each row execute function set_updated_at()', t);
     execute format('alter table %1$s enable row level security', t);
     execute format('create policy "%1$s_public_rw" on %1$s for all to anon, authenticated using (true) with check (true)', t);
@@ -123,8 +99,6 @@ begin
   end loop;
 end $$;
 
-create index on festival_artists (festival_id);
-create index on festival_artists (artist_id);
 create index on attendances (festival_id);
 create index on lodgings (festival_id);
 create index on transports (festival_id);

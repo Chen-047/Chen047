@@ -117,6 +117,7 @@ async function viewDashboard() {
 function festivalCards(list) {
   return `<div class="grid">${list.map((f) => `
     <a class="tile ${f.planning ? 'planning' : ''}" href="#/festivals/${esc(f.id)}">
+      <span class="pill cat">${esc(opt('festivals', 'category', f.category))}</span>
       <span class="pill s-${esc(f.status)}">${esc(opt('festivals', 'status', f.status))}</span>${f.planning ? ' <span class="pill p-plan">📌 規劃中</span>' : ''}
       <h3>${esc(f.name)}</h3>
       <p>${esc(festivalRange(f))}</p>
@@ -125,13 +126,20 @@ function festivalCards(list) {
 }
 
 // ---------- 頁面：活動 ----------
+let typeFilter = 'all'; // 活動頁的類型篩選（只記在這次瀏覽）
 async function viewFestivals() {
-  const list = (await store.list('festivals')).sort(byDate('start_date'));
+  const all = (await store.list('festivals')).sort(byDate('start_date'));
+  if (!all.length) return '<div class="head"><h1>活動</h1><button data-new="festivals">＋ 新增</button></div><p class="muted">尚未新增活動。</p>';
+  // 只列出有資料的類型
+  const types = field('festivals', 'category').options.filter(([v]) => all.some((f) => f.category === v));
+  if (typeFilter !== 'all' && !types.some(([v]) => v === typeFilter)) typeFilter = 'all';
+  const list = typeFilter === 'all' ? all : all.filter((f) => f.category === typeFilter);
   const planning = list.filter((f) => f.planning);
   const others = list.filter((f) => !f.planning);
-  if (!list.length) return '<div class="head"><h1>活動</h1><button data-new="festivals">＋ 新增</button></div><p class="muted">尚未新增活動。</p>';
+  const chip = (v, label, n) => `<button type="button" class="chip ${typeFilter === v ? 'on' : ''}" data-action="filter-type" data-type="${v}">${esc(label)} <span class="count">${n}</span></button>`;
   return `
     <div class="head"><h1>活動</h1><button data-new="festivals">＋ 新增</button></div>
+    ${types.length > 1 ? `<div class="chips">${chip('all', '全部', all.length)}${types.map(([v, l]) => chip(v, l, all.filter((f) => f.category === v).length)).join('')}</div>` : ''}
     <section class="group plan-group">
       <h2>📌 規劃中 <span class="count">${planning.length}</span></h2>
       ${planning.length ? festivalCards(planning) : '<p class="muted">還沒有標記待規劃的活動。進入活動頁面按「📌 標記待規劃」即可放進這裡。</p>'}
@@ -159,6 +167,7 @@ async function viewFestivalDetail(id) {
     </div>
     <section class="card">
       <dl class="kv">
+        <dt>類型</dt><dd>${esc(opt('festivals', 'category', f.category))}</dd>
         <dt>日期</dt><dd>${esc(festivalRange(f))}</dd>
         <dt>地點</dt><dd>${esc([f.city, f.venue].filter(Boolean).join('・') || '—')} ${parkingLink([f.city, f.venue].filter(Boolean).join(''))}</dd>
         <dt>售票日</dt><dd>${esc(f.ticket_sale_date || '—')}</dd>
@@ -328,6 +337,9 @@ document.addEventListener('click', async (e) => {
     try { await auth.sendReset(email); $msg.className = 'ok'; $msg.textContent = '如果這個 Email 有帳號，重設密碼的信已寄出，請到信箱點連結。'; }
     catch (err) { $msg.className = 'error'; $msg.textContent = err.message; }
     finally { b.disabled = false; }
+  } else if (b.dataset.action === 'filter-type') {
+    typeFilter = b.dataset.type;
+    render();
   } else if (b.dataset.action === 'toggle-planning') {
     b.disabled = true;
     await store.save('festivals', b.dataset.id, { planning: !b.dataset.on });
