@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="app-version" content="2026.12.09-2">
+  <meta name="app-version" content="2026.12.09-3">
   <title>人生紀錄</title>
   <script>
     // 在畫面出現前套用主題，避免閃一下
     (function () { var t = localStorage.getItem('pmp001:theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; })();
   </script>
-  <link rel="stylesheet" href="css/style.css?v=2026.12.09-2">
+  <link rel="stylesheet" href="css/style.css?v=2026.12.09-3">
 </head>
 <body>
   <header>
@@ -23,6 +23,7 @@
     </nav>
     <button type="button" class="theme-toggle" id="theme-toggle" title="切換顯示模式"></button>
   </header>
+  <div id="banner" class="banner" hidden></div>
   <main id="app"><p class="muted">載入中…</p></main>
   <dialog id="form-dialog"></dialog>
   <dialog id="export-dialog" class="wide"></dialog>
@@ -31,18 +32,18 @@
   <script type="importmap">
   {
     "imports": {
-      "./js/app.js": "./js/app.js?v=2026.12.09-2",
-      "./js/store.js": "./js/store.js?v=2026.12.09-2",
-      "./js/schema.js": "./js/schema.js?v=2026.12.09-2",
-      "./js/config.js": "./js/config.js?v=2026.12.09-2",
-      "./js/export.js": "./js/export.js?v=2026.12.09-2",
-      "./js/auth.js": "./js/auth.js?v=2026.12.09-2",
-      "./js/theme.js": "./js/theme.js?v=2026.12.09-2",
-      "./js/adapters/local.js": "./js/adapters/local.js?v=2026.12.09-2",
-      "./js/adapters/supabase.js": "./js/adapters/supabase.js?v=2026.12.09-2"
+      "./js/app.js": "./js/app.js?v=2026.12.09-3",
+      "./js/store.js": "./js/store.js?v=2026.12.09-3",
+      "./js/schema.js": "./js/schema.js?v=2026.12.09-3",
+      "./js/config.js": "./js/config.js?v=2026.12.09-3",
+      "./js/export.js": "./js/export.js?v=2026.12.09-3",
+      "./js/auth.js": "./js/auth.js?v=2026.12.09-3",
+      "./js/theme.js": "./js/theme.js?v=2026.12.09-3",
+      "./js/adapters/local.js": "./js/adapters/local.js?v=2026.12.09-3",
+      "./js/adapters/supabase.js": "./js/adapters/supabase.js?v=2026.12.09-3"
     }
   }
   </script>
-  <script type="module" src="js/app.js?v=2026.12.09-2"></script>
+  <script type="module" src="js/app.js?v=2026.12.09-3"></script>
 </body>
 </html>

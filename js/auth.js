@@ -6,6 +6,7 @@ import { CONFIG } from './config.js';
 const KEY = 'pmp001:session';
 const enabled = CONFIG.backend === 'supabase';
 const base = enabled ? `${CONFIG.supabase.url.replace(/\/$/, '')}/auth/v1` : '';
+const rest = enabled ? `${CONFIG.supabase.url.replace(/\/$/, '')}/rest/v1` : '';
 
 let session = null;
 try { session = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { session = null; }
@@ -70,8 +71,37 @@ function readRecoveryLink() {
 export const auth = {
   enabled,
   recovering: enabled && readRecoveryLink(),
+  loginRequired: true, // 登入保護開關（存在資料庫 app_settings，讀不到時一律視為開啟）
   get user() { return session?.user || null; },
   get signedIn() { return !!session; },
+  // 訪客模式：登入保護暫停中、且沒有登入
+  get guest() { return enabled && !session && this.loginRequired === false; },
+
+  async loadSettings() {
+    try {
+      const token = session ? await this.getToken() : null;
+      const res = await fetch(`${rest}/app_settings?select=login_required`, {
+        headers: { apikey: CONFIG.supabase.anonKey, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      });
+      const rows = await res.json();
+      this.loginRequired = !(res.ok && rows[0] && rows[0].login_required === false);
+    } catch {
+      this.loginRequired = true;
+    }
+  },
+  async setLoginRequired(value) {
+    const res = await fetch(`${rest}/app_settings?id=eq.1`, {
+      method: 'PATCH',
+      headers: {
+        apikey: CONFIG.supabase.anonKey, Authorization: `Bearer ${await this.getToken()}`,
+        'Content-Type': 'application/json', Prefer: 'return=representation',
+      },
+      body: JSON.stringify({ login_required: value }),
+    });
+    const rows = await res.json().catch(() => []);
+    if (!res.ok || !rows.length) throw new Error('沒有權限更改這個設定（只有網站主人帳號可以）');
+    this.loginRequired = value;
+  },
 
   async signIn(email, password) {
     save(await call('token?grant_type=password', { body: { email, password } }));
