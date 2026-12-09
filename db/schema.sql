@@ -14,6 +14,7 @@ create table festivals (
   owner_id         uuid default auth.uid() references auth.users(id), -- 預留：加登入時使用
   name             text not null,
   category         text not null default 'music_fest' check (category in ('music_fest','concert','exhibition','sports','travel','other')), -- 活動類型
+  category_other   text,            -- 活動類型選「其他」時的自訂名稱
   start_date       date,
   end_date         date,
   city             text,
