@@ -1,10 +1,10 @@
 // 主程式：hash 路由 + 各頁面 + 共用表單
 import { store } from './store.js';
-import { TABLES, optionLabel, carCosts, parkingUrl } from './schema.js';
+import { TABLES, optionLabel, parkingUrl } from './schema.js';
 import { openExport } from './export.js';
 import { openLodgingSearch } from './lodging-search.js';
 import { openTransitSearch } from './transit-search.js';
-import { fareInfo, prefetchFares } from './fares.js';
+import { costText, prefetchFares } from './fares.js';
 import { initTheme } from './theme.js';
 import { auth } from './auth.js';
 
@@ -20,11 +20,6 @@ const today = () => new Date().toISOString().slice(0, 10);
 const fmtDate = (d) => (d ? d.replace('T', ' ').slice(0, 16).replace(/ 00:00$/, '') : '—'); // 00:00 代表沒填時間
 const byDate = (k) => (a, b) => (a[k] || '9999').localeCompare(b[k] || '9999');
 const parkingLink = (place) => (place ? `<a class="parking" href="${esc(parkingUrl(place))}" target="_blank" rel="noopener">🅿️ 附近停車場</a>` : '');
-const costText = (r) => {
-  const t = carCosts(r).map(([k, v]) => `${k ? `${k} ` : ''}$${v.toLocaleString('zh-TW')}`).join('＋');
-  const est = !t && fareInfo(r);
-  return t || (est ? `約 $${est.price.toLocaleString('zh-TW')}／人（${est.label}試算）` : '');
-};
 const link = (url, text = '連結') => (url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(text)}</a>` : '');
 const daysUntil = (d) => Math.round((new Date(d) - new Date(today())) / 86400000);
 
@@ -170,7 +165,7 @@ async function viewFestivalDetail(id) {
   if (!f) return '<p>找不到這筆活動。<a href="#/festivals">回列表</a></p>';
   const [records, lodgings, transports] = await Promise.all(['attendances', 'lodgings', 'transports'].map((t) => store.list(t)));
   const mine = (rows) => rows.filter((r) => r.festival_id === id);
-  // 台鐵／捷運票價在背景查（TDX），查到後重畫這頁
+  // 台鐵／捷運票價、開車國道里程在背景查，查到後重畫這頁
   const here = location.hash;
   prefetchFares(mine(transports)).then((changed) => { if (changed && location.hash === here) render(); });
 
@@ -302,7 +297,7 @@ async function openForm(table, id, preset = {}) {
       case 'multiref': return refs[f.ref].length
         ? `<div class="checks">${refs[f.ref].map((r) => `<label><input type="checkbox" name="${f.key}" value="${esc(r.id)}" ${(v || []).includes(r.id) ? 'checked' : ''}> ${esc(r.name)}</label>`).join('')}</div>`
         : '<p class="muted">沒有可選的項目</p>';
-      default: return `<input type="${f.type}" name="${f.key}" value="${esc(v)}" ${req} ${f.min != null ? `min="${f.min}"` : ''} ${f.max != null ? `max="${f.max}"` : ''}>`;
+      default: return `<input type="${f.type}" name="${f.key}" value="${esc(v)}" ${req} ${f.min != null ? `min="${f.min}"` : ''} ${f.max != null ? `max="${f.max}"` : ''} ${f.step ? `step="${f.step}"` : ''}>`;
     }
   };
 
