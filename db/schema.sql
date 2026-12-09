@@ -75,6 +75,8 @@ create table transports (
   price             numeric(10,0),   -- 開車時為油錢
   parking_fee       numeric(10,0),   -- 開車：停車費
   etc_fee           numeric(10,0),   -- 開車：ETC 過路費
+  freeway_km        numeric(6,1),    -- 開車：收費國道里程（留空＝自動估算，用於 ETC 試算）
+  holiday           boolean not null default false, -- 開車：連假（不扣每日 20 公里免費）
   parking_place     text,            -- 開車：停車場
   status            text not null default 'idea' check (status in ('idea','booked','paid')),
   booking_open_date date,       -- [P2] 推播提醒：開放訂票日（如高鐵 28 天前）

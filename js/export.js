@@ -1,7 +1,7 @@
 // 匯出行程：彙整一場活動的住房、交通與費用分攤，輸出成圖片或 PDF
 import { store } from './store.js';
-import { TABLES, optionLabel, carCosts } from './schema.js';
-import { estimateFare, fareInfo, prefetchFares } from './fares.js';
+import { TABLES, optionLabel } from './schema.js';
+import { costParts, costText, prefetchFares } from './fares.js';
 
 const $dialog = document.getElementById('export-dialog');
 const $print = document.getElementById('print-area');
@@ -24,7 +24,7 @@ export async function openExport(festivalId) {
     .sort((a, b) => (a.check_in || '9999').localeCompare(b.check_in || '9999'));
   const transports = transportsAll.filter((r) => r.festival_id === festivalId)
     .sort((a, b) => (a.depart_at || '9999').localeCompare(b.depart_at || '9999'));
-  await prefetchFares(transports); // 台鐵／捷運票價（查過的會直接用快取）
+  await prefetchFares(transports); // 台鐵／捷運票價、開車國道里程（查過的會直接用快取）
 
   // 費用項目：每筆可切換「平分」或「每人各付」
   const items = [
@@ -32,12 +32,11 @@ export async function openExport(festivalId) {
     // 開車拆成油錢、停車費、ETC 各一筆
     ...transports.flatMap((r) => {
       const base = `交通・${opt('transports', 'direction', r.direction)} ${opt('transports', 'mode', r.mode)}`;
-      let costs = carCosts(r);
-      const est = !costs.length && estimateFare(r);
-      if (est) costs = [['試算', est]];
-      return (costs.length ? costs : [['', 0]]).map(([k, v]) => ({
-        label: k ? `${base}・${k}` : base, price: v, split: SHARED_MODES.includes(r.mode),
-      }));
+      const parts = costParts(r);
+      return (parts.length ? parts : [{ label: '', price: 0 }]).map((p) => {
+        const k = p.est ? `${p.label}試算` : p.label;
+        return { label: k ? `${base}・${k}` : base, price: p.price, split: SHARED_MODES.includes(r.mode) };
+      });
     }),
   ];
   const state = { friends: 0, ticket: 0, items };
@@ -125,7 +124,7 @@ function card(f, lodgings, transports, state) {
     <h2>🚄 交通</h2>
     ${transports.length ? transports.map((r) => `<div class="ec-item">
       <b>${esc(opt('transports', 'direction', r.direction))}・${esc(opt('transports', 'mode', r.mode))}</b>（${esc(opt('transports', 'status', r.status))}）
-      <div>${esc(fmtDT(r.depart_at) || '時間未定')}　${esc(r.from_place || '?')} → ${esc(r.to_place || '?')}　${carCosts(r).map(([k, v]) => `${k}${k ? ' ' : ''}${money(v)}`).join('＋') || (fareInfo(r) ? `約 ${money(fareInfo(r).price)}／人（${fareInfo(r).label}試算）` : '')}</div>
+      <div>${esc(fmtDT(r.depart_at) || '時間未定')}　${esc(r.from_place || '?')} → ${esc(r.to_place || '?')}　${esc(costText(r, money))}</div>
       ${r.mode === 'car' && r.parking_place ? `<div class="ec-sub">🅿️ 停車：${esc(r.parking_place)}</div>` : ''}
     </div>`).join('') : '<p class="ec-sub">尚未規劃</p>'}
     <h2>💰 費用分攤</h2>

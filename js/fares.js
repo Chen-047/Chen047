@@ -1,5 +1,6 @@
 // 票價試算
 import { CONFIG } from './config.js';
+import { carCosts } from './schema.js';
 
 // 高鐵：標準車廂對號座全票（新台幣／人），依台灣高鐵一般票價表（2026 年適用版本），雙向同價
 // 來源：https://www.thsrc.com.tw/ArticleContent/743c51ac-124d-4b1a-a57b-1fd820848032
@@ -49,37 +50,70 @@ const saveCache = () => localStorage.setItem(CACHE_KEY, JSON.stringify(cache));
 export const railStationOf = (text) => norm(String(text || '').trim())
   .replace(/[（(](台鐵|捷運)[）)]$/, '').replace(/^(台鐵|捷運)/, '').replace(/(火車站|站)$/, '') || null;
 const keyOf = (mode, a, b) => `${mode}:${a}>${b}`;
-const fresh = (c) => c && Date.now() - c.t < (c.price ? TTL : MISS_TTL);
+const fresh = (c) => c && Date.now() - c.t < ((c.ok ?? !!c.price) ? TTL : MISS_TTL);
+
+// 呼叫 Supabase Edge Function；結果（含查不到）存進快取，暫時性錯誤不存、下次再查
+async function callFn(name, params, k, pick) {
+  if (fresh(cache[k])) return cache[k].ok ?? !!cache[k].price ? cache[k] : null;
+  if (!CONFIG.supabase?.url) return null;
+  try {
+    const u = new URL(`${CONFIG.supabase.url}/functions/v1/${name}`);
+    u.search = new URLSearchParams(params);
+    const j = await (await fetch(u)).json();
+    if (!j.ok && (j.temporary || /頻繁|TDX|forbidden|失敗/.test(j.error || ''))) return null;
+    cache = loadCache();
+    cache[k] = j.ok ? { ok: true, ...pick(j), t: Date.now() } : { ok: false, error: j.error, t: Date.now() };
+    saveCache();
+    return j.ok ? cache[k] : null;
+  } catch { return null; }
+}
 
 // 查台鐵（train，各車種，標準＝自強號）或捷運（metro，單程全票）；回傳 { price, label, options } 或 null
 export async function fetchFare(mode, a, b) {
   if (!a || !b || !['train', 'metro'].includes(mode)) return null;
-  const k = keyOf(mode, a, b);
-  if (fresh(cache[k])) return cache[k].price ? cache[k] : null;
-  if (!CONFIG.supabase?.url) return null;
-  try {
-    const u = new URL(`${CONFIG.supabase.url}/functions/v1/tdx-fare`);
-    u.search = new URLSearchParams({ mode, from: a, to: b });
-    const j = await (await fetch(u)).json();
-    // 流量限制、網路錯誤等暫時性問題不記下來，下次再查
-    if (!j.ok && /頻繁|TDX|forbidden/.test(j.error || '')) return null;
-    cache = loadCache();
-    cache[k] = j.ok ? { price: j.price, label: j.label, options: j.options, t: Date.now() } : { price: null, error: j.error, t: Date.now() };
-    saveCache();
-    return j.ok ? cache[k] : null;
-  } catch { return null; }
+  return callFn('tdx-fare', { mode, from: a, to: b }, keyOf(mode, a, b), (j) => ({ price: j.price, label: j.label, options: j.options }));
 }
 const cachedFare = (r) => {
   const c = cache[keyOf(r.mode, railStationOf(r.from_place), railStationOf(r.to_place))];
   return c?.price ? c : null;
 };
 
-// 沒填費用的台鐵／捷運先查好票價；有新結果回傳 true（畫面需要重畫）
+// ---------- 開車 ETC：國道計程收費（小型車） ----------
+// 每日每車前 20 公里免費、20～200 公里每公里 1.2 元、超過 200 公里的部分每公里 0.9 元（75 折）
+// 連假若取消 20 公里免費，勾選「連假」就從第 0 公里開始計費
+// 只計國道 1、3、3甲、5 號；國 2、4、6、8、10 號不收費
+export function tollFee(km, holiday = false) {
+  const free = holiday ? 0 : 20;
+  return Math.round(1.2 * Math.max(0, Math.min(km, 200) - free) + 0.9 * Math.max(0, km - 200));
+}
+const place = (t) => String(t || '').trim();
+// 用開放地圖估算出發地 → 目的地走收費國道的公里數（Edge Function「route-km」）
+export async function fetchRouteKm(from, to) {
+  if (!place(from) || !place(to)) return null;
+  return callFn('route-km', { from: place(from), to: place(to) }, keyOf('route', place(from), place(to)), (j) => ({ km: j.freeway_km, total: j.total_km }));
+}
+// ETC 試算：沒填 ETC 時才算；有填「國道里程」用填的，否則用自動估算的里程
+export function etcInfo(r) {
+  if (r.mode !== 'car' || Number(r.etc_fee) > 0) return null;
+  let km = Number(r.freeway_km);
+  const auto = !(km > 0);
+  if (auto) km = cache[keyOf('route', place(r.from_place), place(r.to_place))]?.km;
+  if (!(km >= 0) || km == null) return null;
+  return { price: tollFee(km, !!r.holiday), km: Math.round(km), auto };
+}
+
+const needsFare = (r) => ['train', 'metro'].includes(r.mode) && !Number(r.price)
+  && !fresh(cache[keyOf(r.mode, railStationOf(r.from_place), railStationOf(r.to_place))]);
+const needsRoute = (r) => r.mode === 'car' && !(Number(r.etc_fee) > 0) && !(Number(r.freeway_km) > 0)
+  && place(r.from_place) && place(r.to_place) && !fresh(cache[keyOf('route', place(r.from_place), place(r.to_place))]);
+
+// 先查好沒填費用的台鐵／捷運票價、開車的國道里程；有新結果回傳 true（畫面需要重畫）
 export async function prefetchFares(records) {
-  const todo = records.filter((r) => ['train', 'metro'].includes(r.mode) && !Number(r.price)
-    && !fresh(cache[keyOf(r.mode, railStationOf(r.from_place), railStationOf(r.to_place))]));
   let changed = false;
-  for (const r of todo) { if (await fetchFare(r.mode, railStationOf(r.from_place), railStationOf(r.to_place))) changed = true; }
+  for (const r of records) {
+    if (needsFare(r) && await fetchFare(r.mode, railStationOf(r.from_place), railStationOf(r.to_place))) changed = true;
+    if (needsRoute(r) && await fetchRouteKm(r.from_place, r.to_place)) changed = true;
+  }
   return changed;
 }
 
@@ -96,3 +130,19 @@ export function fareInfo(r) {
   return null;
 }
 export const estimateFare = (r) => fareInfo(r)?.price ?? null;
+
+// 一筆交通的費用明細：填的金額＋試算（ETC、票價）；est 有值代表是試算
+export function costParts(r) {
+  const parts = carCosts(r).map(([label, price]) => ({ label, price }));
+  const etc = etcInfo(r);
+  if (etc && etc.price > 0) parts.push({ label: 'ETC', price: etc.price, est: `國道${etc.auto ? '約 ' : ' '}${etc.km} 公里${r.holiday ? '・連假' : ''}` });
+  if (!parts.length) {
+    const f = fareInfo(r);
+    if (f) parts.push({ label: '', price: f.price, est: f.label, perPerson: true });
+  }
+  return parts;
+}
+const dollars = (n) => `$${n.toLocaleString('zh-TW')}`;
+export const costText = (r, money = dollars) => costParts(r).map((p) => `${p.label ? `${p.label} ` : ''}${p.est
+  ? `約 ${money(p.price)}${p.perPerson ? '／人' : ''}（${p.est}試算）`
+  : money(p.price)}`).join('＋');
