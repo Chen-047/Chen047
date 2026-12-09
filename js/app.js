@@ -2,6 +2,7 @@
 import { store } from './store.js';
 import { TABLES, optionLabel, carCosts, parkingUrl } from './schema.js';
 import { openExport } from './export.js';
+import { openLodgingSearch } from './lodging-search.js';
 import { initTheme } from './theme.js';
 import { auth } from './auth.js';
 
@@ -183,14 +184,14 @@ async function viewFestivalDetail(id) {
         ${f.note ? `<dt>備註</dt><dd class="pre">${esc(f.note)}</dd>` : ''}
       </dl>
     </section>
-    ${section('住房', 'lodgings', mine(lodgings).sort(byDate('check_in')), id, lodgingRow)}
+    ${section('住房', 'lodgings', mine(lodgings).sort(byDate('check_in')), id, lodgingRow, `<button data-action="find-lodging" data-id="${esc(id)}">🔍 找住房</button>`)}
     ${section('交通', 'transports', mine(transports).sort(byDate('depart_at')), id, transportRow)}
     ${section('參加紀錄', 'attendances', mine(records).sort(byDate('attended_date')), id, recordRow)}`;
 }
 
-function section(title, table, rows, fid, rowFn) {
+function section(title, table, rows, fid, rowFn, extra = '') {
   return `<section class="card">
-    <div class="head"><h2>${title}</h2><button data-new="${table}" data-festival="${esc(fid)}">＋ 新增${title}</button></div>
+    <div class="head"><h2>${title}</h2><span class="head-actions">${extra}<button data-new="${table}" data-festival="${esc(fid)}">＋ 新增${title}</button></span></div>
     ${rows.length ? `<ul class="rows">${rows.map((r) => `<li>${rowFn(r)}${rowActions(table, r.id)}</li>`).join('')}</ul>` : '<p class="muted">尚無資料</p>'}
   </section>`;
 }
@@ -366,6 +367,8 @@ document.addEventListener('click', async (e) => {
     b.disabled = true;
     await store.save('festivals', b.dataset.id, { planning: !b.dataset.on });
     render();
+  } else if (b.dataset.action === 'find-lodging') {
+    openLodgingSearch(b.dataset.id, (preset) => openForm('lodgings', null, preset));
   } else if (b.dataset.action === 'export-trip') {
     openExport(b.dataset.id);
   } else if (b.dataset.action === 'export') {
