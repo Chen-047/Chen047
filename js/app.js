@@ -30,7 +30,6 @@ const routes = [
   [/^#?\/?$/, viewDashboard],
   [/^#\/festivals$/, viewFestivals],
   [/^#\/festivals\/(.+)$/, viewFestivalDetail],
-  [/^#\/artists$/, viewArtists],
   [/^#\/records$/, viewRecords],
   [/^#\/plans$/, viewPlans],
   [/^#\/settings$/, viewSettings],
@@ -67,7 +66,7 @@ let loginNotice = '';
 function viewLogin() {
   const notice = loginNotice; loginNotice = '';
   return `<section class="card login-card">
-    <h1>🎪 登入人生音樂</h1>
+    <h1>📒 登入人生紀錄</h1>
     ${notice ? `<p class="notice">${esc(notice)}</p>` : ''}
     <form data-form="login">
       <label class="field"><span>Email</span><input type="email" name="email" autocomplete="username" required></label>
@@ -106,12 +105,12 @@ async function viewDashboard() {
       ${keyDates.length ? `<ul class="timeline">${keyDates.slice(0, 10).map((k) => `
         <li><span class="badge ${daysUntil(k.date) <= 7 ? 'hot' : ''}">${daysUntil(k.date)} 天</span>
           <b>${esc(k.date)}</b> ${esc(k.what)} — <a href="#/festivals/${esc(k.fid)}">${esc(k.who)}</a></li>`).join('')}</ul>`
-        : '<p class="muted">目前沒有關鍵日期。新增音樂祭時填入售票日、訂房截止日即可出現在這裡。</p>'}
+        : '<p class="muted">目前沒有關鍵日期。新增活動時填入售票日、訂房截止日即可出現在這裡。</p>'}
     </section>
     <section class="card">
-      <h2>接下來的音樂祭</h2>
-      ${upcoming.length ? festivalCards(upcoming) : '<p class="muted">尚未新增音樂祭。</p>'}
-      <button data-new="festivals">＋ 新增音樂祭</button>
+      <h2>接下來的活動</h2>
+      ${upcoming.length ? festivalCards(upcoming) : '<p class="muted">尚未新增活動。</p>'}
+      <button data-new="festivals">＋ 新增活動</button>
     </section>`;
 }
 
@@ -125,33 +124,32 @@ function festivalCards(list) {
     </a>`).join('')}</div>`;
 }
 
-// ---------- 頁面：音樂祭 ----------
+// ---------- 頁面：活動 ----------
 async function viewFestivals() {
   const list = (await store.list('festivals')).sort(byDate('start_date'));
   const planning = list.filter((f) => f.planning);
   const others = list.filter((f) => !f.planning);
-  if (!list.length) return '<div class="head"><h1>音樂祭</h1><button data-new="festivals">＋ 新增</button></div><p class="muted">尚未新增音樂祭。</p>';
+  if (!list.length) return '<div class="head"><h1>活動</h1><button data-new="festivals">＋ 新增</button></div><p class="muted">尚未新增活動。</p>';
   return `
-    <div class="head"><h1>音樂祭</h1><button data-new="festivals">＋ 新增</button></div>
+    <div class="head"><h1>活動</h1><button data-new="festivals">＋ 新增</button></div>
     <section class="group plan-group">
       <h2>📌 規劃中 <span class="count">${planning.length}</span></h2>
-      ${planning.length ? festivalCards(planning) : '<p class="muted">還沒有標記待規劃的音樂祭。進入音樂祭頁面按「📌 標記待規劃」即可放進這裡。</p>'}
+      ${planning.length ? festivalCards(planning) : '<p class="muted">還沒有標記待規劃的活動。進入活動頁面按「📌 標記待規劃」即可放進這裡。</p>'}
     </section>
     <section class="group">
-      <h2>其他音樂祭 <span class="count">${others.length}</span></h2>
+      <h2>其他活動 <span class="count">${others.length}</span></h2>
       ${others.length ? festivalCards(others) : '<p class="muted">全部都在規劃中。</p>'}
     </section>`;
 }
 
 async function viewFestivalDetail(id) {
   const f = await store.get('festivals', id);
-  if (!f) return '<p>找不到這筆音樂祭。<a href="#/festivals">回列表</a></p>';
-  const [artists, records, lodgings, transports] = await Promise.all(['artists', 'attendances', 'lodgings', 'transports'].map((t) => store.list(t)));
-  const lineup = artists.filter((a) => f.artist_ids.includes(a.id));
+  if (!f) return '<p>找不到這筆活動。<a href="#/festivals">回列表</a></p>';
+  const [records, lodgings, transports] = await Promise.all(['attendances', 'lodgings', 'transports'].map((t) => store.list(t)));
   const mine = (rows) => rows.filter((r) => r.festival_id === id);
 
   return `
-    <p><a href="#/festivals">← 音樂祭列表</a></p>
+    <p><a href="#/festivals">← 活動列表</a></p>
     <div class="head">
       <h1>${esc(f.name)} <span class="pill s-${esc(f.status)}">${esc(opt('festivals', 'status', f.status))}</span>${f.planning ? ' <span class="pill p-plan">📌 規劃中</span>' : ''}</h1>
       <span><button data-action="toggle-planning" data-id="${esc(f.id)}" data-on="${f.planning ? '1' : ''}" class="${f.planning ? 'plan-on' : ''}">${f.planning ? '取消規劃' : '📌 標記待規劃'}</button>
@@ -165,7 +163,6 @@ async function viewFestivalDetail(id) {
         <dt>地點</dt><dd>${esc([f.city, f.venue].filter(Boolean).join('・') || '—')} ${parkingLink([f.city, f.venue].filter(Boolean).join(''))}</dd>
         <dt>售票日</dt><dd>${esc(f.ticket_sale_date || '—')}</dd>
         <dt>連結</dt><dd>${link(f.official_url, '官網')} ${link(f.ticket_url, '售票')}</dd>
-        <dt>目標藝人</dt><dd>${lineup.map((a) => `<span class="pill">${esc(a.name)}</span>`).join(' ') || '—'}</dd>
         ${f.note ? `<dt>備註</dt><dd class="pre">${esc(f.note)}</dd>` : ''}
       </dl>
     </section>
@@ -190,20 +187,6 @@ const transportRow = (r) => `<div><b>${esc(opt('transports', 'direction', r.dire
 const recordRow = (r) => `<div><b>${esc(r.attended_date || '日期未填')}</b> ${r.rating ? '★'.repeat(Number(r.rating)) : ''}
   ${r.highlights ? `<div class="muted pre">${esc(r.highlights)}</div>` : ''}${r.memo ? `<div class="pre">${esc(r.memo)}</div>` : ''}</div>`;
 
-// ---------- 頁面：藝人 ----------
-async function viewArtists() {
-  const [artists, festivals] = await Promise.all([store.list('artists'), store.list('festivals')]);
-  const order = { high: 0, mid: 1, low: 2 };
-  artists.sort((a, b) => (order[a.priority] ?? 9) - (order[b.priority] ?? 9) || a.name.localeCompare(b.name));
-  return `
-    <div class="head"><h1>目標藝人</h1><button data-new="artists">＋ 新增</button></div>
-    ${artists.length ? `<ul class="rows card">${artists.map((a) => {
-      const fs = festivals.filter((f) => f.artist_ids.includes(a.id));
-      return `<li><div><b>${esc(a.name)}</b> <span class="pill p-${esc(a.priority)}">${esc(opt('artists', 'priority', a.priority))}</span> ${link(a.official_url)}
-        <div class="muted">出演：${fs.map((f) => `<a href="#/festivals/${esc(f.id)}">${esc(f.name)}</a>`).join('、') || '—'}</div></div>${rowActions('artists', a.id)}</li>`;
-    }).join('')}</ul>` : '<p class="muted">尚未新增藝人。</p>'}`;
-}
-
 // ---------- 頁面：參加紀錄 ----------
 async function viewRecords() {
   const [records, festivals] = await Promise.all([store.list('attendances'), store.list('festivals')]);
@@ -221,7 +204,7 @@ async function viewRecords() {
 async function viewPlans() {
   const [festivals, lodgings, transports] = await Promise.all(['festivals', 'lodgings', 'transports'].map((t) => store.list(t)));
   const active = festivals.filter((f) => f.planning).sort(byDate('start_date'));
-  if (!active.length) return '<h1>📌 行前規劃</h1><p class="muted">還沒有標記待規劃的音樂祭。到音樂祭頁面按「📌 標記待規劃」，就會出現在這裡。</p>';
+  if (!active.length) return '<h1>📌 行前規劃</h1><p class="muted">還沒有標記待規劃的活動。到活動頁面按「📌 標記待規劃」，就會出現在這裡。</p>';
   return `<h1>📌 行前規劃 <span class="count">${active.length}</span></h1>
     ${active.map((f) => {
       const L = lodgings.filter((r) => r.festival_id === f.id);
@@ -282,7 +265,7 @@ async function openForm(table, id, preset = {}) {
       case 'ref': return `<select name="${f.key}" ${req}><option value="">— 請選擇 —</option>${refs[f.ref].map((r) => `<option value="${esc(r.id)}" ${r.id === v ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select>`;
       case 'multiref': return refs[f.ref].length
         ? `<div class="checks">${refs[f.ref].map((r) => `<label><input type="checkbox" name="${f.key}" value="${esc(r.id)}" ${(v || []).includes(r.id) ? 'checked' : ''}> ${esc(r.name)}</label>`).join('')}</div>`
-        : '<p class="muted">請先到「目標藝人」新增藝人</p>';
+        : '<p class="muted">沒有可選的項目</p>';
       default: return `<input type="${f.type}" name="${f.key}" value="${esc(v)}" ${req} ${f.min != null ? `min="${f.min}"` : ''} ${f.max != null ? `max="${f.max}"` : ''}>`;
     }
   };

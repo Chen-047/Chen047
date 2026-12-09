@@ -1,4 +1,5 @@
 -- PMP-001 加上登入後的權限收緊（網站登入版上線、確認能登入後才執行）
+-- ✅ 已於 2026-12-08 套用（migration login_lockdown），既有資料已歸給網站主人帳號
 -- 1. 既有資料（owner_id 為空）歸給網站主人的帳號
 -- 2. 每張表只允許「已登入且 owner_id = 自己」讀寫；未登入（anon）完全無法存取
 -- 使用前把 :owner 換成自己帳號的 uuid（Supabase → Authentication → Users）
