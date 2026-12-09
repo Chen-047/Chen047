@@ -25,6 +25,8 @@ js/
   adapters/
     local.js            localStorage 實作（M1）
     supabase.js         Supabase REST 實作（M2）
+  fares.js              票價試算：高鐵票價表（離線）＋台鐵／捷運（呼叫 tdx-fare，結果快取在瀏覽器 30 天）
+supabase/functions/tdx-fare/  Edge Function：用交通部 TDX 金鑰查台鐵／捷運票價（金鑰存在 Supabase Secrets：TDX_CLIENT_ID、TDX_CLIENT_SECRET）
 db/schema.sql           Supabase 建表 SQL（含 RLS 與 Phase 2 預留欄位）
 docs/ARCHITECTURE.md    本文件
 ```

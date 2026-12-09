@@ -4,7 +4,7 @@ import { TABLES, optionLabel, carCosts, parkingUrl } from './schema.js';
 import { openExport } from './export.js';
 import { openLodgingSearch } from './lodging-search.js';
 import { openTransitSearch } from './transit-search.js';
-import { estimateFare } from './fares.js';
+import { fareInfo, prefetchFares } from './fares.js';
 import { initTheme } from './theme.js';
 import { auth } from './auth.js';
 
@@ -22,8 +22,8 @@ const byDate = (k) => (a, b) => (a[k] || '9999').localeCompare(b[k] || '9999');
 const parkingLink = (place) => (place ? `<a class="parking" href="${esc(parkingUrl(place))}" target="_blank" rel="noopener">🅿️ 附近停車場</a>` : '');
 const costText = (r) => {
   const t = carCosts(r).map(([k, v]) => `${k ? `${k} ` : ''}$${v.toLocaleString('zh-TW')}`).join('＋');
-  const est = !t && estimateFare(r);
-  return t || (est ? `約 $${est.toLocaleString('zh-TW')}／人（標準車廂試算）` : '');
+  const est = !t && fareInfo(r);
+  return t || (est ? `約 $${est.price.toLocaleString('zh-TW')}／人（${est.label}試算）` : '');
 };
 const link = (url, text = '連結') => (url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(text)}</a>` : '');
 const daysUntil = (d) => Math.round((new Date(d) - new Date(today())) / 86400000);
@@ -170,6 +170,9 @@ async function viewFestivalDetail(id) {
   if (!f) return '<p>找不到這筆活動。<a href="#/festivals">回列表</a></p>';
   const [records, lodgings, transports] = await Promise.all(['attendances', 'lodgings', 'transports'].map((t) => store.list(t)));
   const mine = (rows) => rows.filter((r) => r.festival_id === id);
+  // 台鐵／捷運票價在背景查（TDX），查到後重畫這頁
+  const here = location.hash;
+  prefetchFares(mine(transports)).then((changed) => { if (changed && location.hash === here) render(); });
 
   return `
     <p><a href="#/festivals">← 活動列表</a></p>
