@@ -9,7 +9,7 @@ declare
   t text;
   owner uuid := ':owner';
 begin
-  foreach t in array array['festivals','artists','festival_artists','attendances','lodgings','transports'] loop
+  foreach t in array array['festivals','attendances','lodgings','transports'] loop
     execute format('update %1$I set owner_id = %2$L where owner_id is null', t, owner);
     execute format('alter table %1$I alter column owner_id set not null', t);
     execute format('drop policy if exists "%1$s_public_rw" on %1$I', t);

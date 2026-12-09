@@ -8,7 +8,7 @@ export const TABLES = {
     titleField: 'name',
     fields: [
       { key: 'name', label: '名稱', type: 'text', required: true },
-      { key: 'scale', label: '規模', type: 'select', options: [['large', '大型'], ['medium', '中型（Phase 2）']], default: 'large' },
+      { key: 'category', label: '活動類型', type: 'select', options: [['music_fest', '音樂祭'], ['concert', '演唱會'], ['exhibition', '展覽'], ['sports', '運動賽事'], ['travel', '旅行'], ['other', '其他']], default: 'music_fest' },
       { key: 'start_date', label: '開始日', type: 'date', remind: true },
       { key: 'end_date', label: '結束日', type: 'date' },
       { key: 'city', label: '城市', type: 'text' },
