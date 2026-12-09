@@ -124,10 +124,15 @@ async function viewDashboard() {
     </section>`;
 }
 
+// 活動類型：選「其他」並填了自訂名稱時，顯示與篩選都用自訂名稱
+const customCat = (f) => (f.category === 'other' ? String(f.category_other || '').trim() : '');
+const catKey = (f) => (customCat(f) ? `other:${customCat(f)}` : f.category);
+const catLabel = (f) => customCat(f) || opt('festivals', 'category', f.category);
+
 function festivalCards(list) {
   return `<div class="grid">${list.map((f) => `
     <a class="tile ${f.planning ? 'planning' : ''}" href="#/festivals/${esc(f.id)}">
-      <span class="pill cat">${esc(opt('festivals', 'category', f.category))}</span>
+      <span class="pill cat">${esc(catLabel(f))}</span>
       <span class="pill s-${esc(f.status)}">${esc(opt('festivals', 'status', f.status))}</span>${f.planning ? ' <span class="pill p-plan">📌 規劃中</span>' : ''}
       <h3>${esc(f.name)}</h3>
       <p>${esc(festivalRange(f))}</p>
@@ -141,15 +146,20 @@ async function viewFestivals() {
   const all = (await store.list('festivals')).sort(byDate('start_date'));
   if (!all.length) return '<div class="head"><h1>活動</h1><button data-new="festivals">＋ 新增</button></div><p class="muted">尚未新增活動。</p>';
   // 只列出有資料的類型
-  const types = field('festivals', 'category').options.filter(([v]) => all.some((f) => f.category === v));
+  // 依選項順序列出有資料的類型；自訂名稱排在「其他」前面
+  const types = field('festivals', 'category').options.flatMap(([v, l]) => {
+    if (v !== 'other') return all.some((f) => f.category === v) ? [[v, l]] : [];
+    const custom = [...new Set(all.map(customCat).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'zh-TW')).map((n) => [`other:${n}`, n]);
+    return [...custom, ...(all.some((f) => catKey(f) === 'other') ? [[v, l]] : [])];
+  });
   if (typeFilter !== 'all' && !types.some(([v]) => v === typeFilter)) typeFilter = 'all';
-  const list = typeFilter === 'all' ? all : all.filter((f) => f.category === typeFilter);
+  const list = typeFilter === 'all' ? all : all.filter((f) => catKey(f) === typeFilter);
   const planning = list.filter((f) => f.planning);
   const others = list.filter((f) => !f.planning);
-  const chip = (v, label, n) => `<button type="button" class="chip ${typeFilter === v ? 'on' : ''}" data-action="filter-type" data-type="${v}">${esc(label)} <span class="count">${n}</span></button>`;
+  const chip = (v, label, n) => `<button type="button" class="chip ${typeFilter === v ? 'on' : ''}" data-action="filter-type" data-type="${esc(v)}">${esc(label)} <span class="count">${n}</span></button>`;
   return `
     <div class="head"><h1>活動</h1><button data-new="festivals">＋ 新增</button></div>
-    ${types.length > 1 ? `<div class="chips">${chip('all', '全部', all.length)}${types.map(([v, l]) => chip(v, l, all.filter((f) => f.category === v).length)).join('')}</div>` : ''}
+    ${types.length > 1 ? `<div class="chips">${chip('all', '全部', all.length)}${types.map(([v, l]) => chip(v, l, all.filter((f) => catKey(f) === v).length)).join('')}</div>` : ''}
     <section class="group plan-group">
       <h2>📌 規劃中 <span class="count">${planning.length}</span></h2>
       ${planning.length ? festivalCards(planning) : '<p class="muted">還沒有標記待規劃的活動。進入活動頁面按「📌 標記待規劃」即可放進這裡。</p>'}
@@ -180,7 +190,7 @@ async function viewFestivalDetail(id) {
     </div>
     <section class="card">
       <dl class="kv">
-        <dt>類型</dt><dd>${esc(opt('festivals', 'category', f.category))}</dd>
+        <dt>類型</dt><dd>${esc(catLabel(f))}</dd>
         <dt>日期</dt><dd>${esc(festivalRange(f))}</dd>
         <dt>地點</dt><dd>${esc([f.city, f.venue].filter(Boolean).join('・') || '—')} ${parkingLink([f.city, f.venue].filter(Boolean).join(''))}</dd>
         <dt>售票日</dt><dd>${esc(f.ticket_sale_date || '—')}</dd>

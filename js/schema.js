@@ -9,6 +9,7 @@ export const TABLES = {
     fields: [
       { key: 'name', label: '名稱', type: 'text', required: true },
       { key: 'category', label: '活動類型', type: 'select', options: [['music_fest', '音樂祭'], ['concert', '演唱會'], ['exhibition', '展覽'], ['sports', '運動賽事'], ['travel', '旅行'], ['other', '其他']], default: 'music_fest' },
+      { key: 'category_other', label: '自訂類型名稱', type: 'text', showIf: { category: ['other'] }, hint: '選「其他」時可自己取名，例如 市集、讀書會；會顯示在活動卡片並可用來篩選' },
       { key: 'start_date', label: '開始日', type: 'date', remind: true },
       { key: 'end_date', label: '結束日', type: 'date' },
       { key: 'city', label: '城市', type: 'text' },
