@@ -1,4 +1,4 @@
-// 匯出行程：彙整一場音樂祭的住房、交通與費用分攤，輸出成圖片或 PDF
+// 匯出行程：彙整一場活動的住房、交通與費用分攤，輸出成圖片或 PDF
 import { store } from './store.js';
 import { TABLES, optionLabel, carCosts } from './schema.js';
 
@@ -16,14 +16,13 @@ const today = () => new Date().toISOString().slice(0, 10);
 const SHARED_MODES = ['car', 'other'];
 
 export async function openExport(festivalId) {
-  const [f, artists, lodgingsAll, transportsAll] = await Promise.all([
-    store.get('festivals', festivalId), store.list('artists'), store.list('lodgings'), store.list('transports'),
+  const [f, lodgingsAll, transportsAll] = await Promise.all([
+    store.get('festivals', festivalId), store.list('lodgings'), store.list('transports'),
   ]);
   const lodgings = lodgingsAll.filter((r) => r.festival_id === festivalId && r.status !== 'cancelled')
     .sort((a, b) => (a.check_in || '9999').localeCompare(b.check_in || '9999'));
   const transports = transportsAll.filter((r) => r.festival_id === festivalId)
     .sort((a, b) => (a.depart_at || '9999').localeCompare(b.depart_at || '9999'));
-  const lineup = artists.filter((a) => f.artist_ids.includes(a.id)).map((a) => a.name);
 
   // 費用項目：每筆可切換「平分」或「每人各付」
   const items = [
@@ -55,7 +54,7 @@ export async function openExport(festivalId) {
               <option value="each" ${it.split ? '' : 'selected'}>每人各付</option>
             </select></div>`).join('')}
           <small class="muted">「每人各付」表示填的金額是一個人的費用，例如一張高鐵票。</small></div>`
-          : '<p class="muted">這場還沒有住房或交通資料，可先到音樂祭頁面新增。</p>'}
+          : '<p class="muted">這場還沒有住房或交通資料，可先到活動頁面新增。</p>'}
       </div>
       <div class="export-preview" id="export-preview"></div>
       <div class="actions-bar">
@@ -66,7 +65,7 @@ export async function openExport(festivalId) {
     </div>`;
 
   const $preview = $dialog.querySelector('#export-preview');
-  const draw = () => { $preview.innerHTML = card(f, lineup, lodgings, transports, state); };
+  const draw = () => { $preview.innerHTML = card(f, lodgings, transports, state); };
   draw();
 
   $dialog.oninput = (e) => {
@@ -101,17 +100,16 @@ export function calcShares(state) {
   };
 }
 
-function card(f, lineup, lodgings, transports, state) {
+function card(f, lodgings, transports, state) {
   const c = calcShares(state);
   const range = f.start_date ? (f.end_date && f.end_date !== f.start_date ? `${f.start_date} ～ ${f.end_date}` : f.start_date) : '日期未定';
   const place = [f.city, f.venue].filter(Boolean).join('・');
   return `<div class="export-card">
     <div class="ec-head">
-      <div class="ec-brand">🎪 人生音樂・行程表</div>
+      <div class="ec-brand">📒 人生紀錄・行程表</div>
       <h1>${esc(f.name)}</h1>
       <p>📅 ${esc(range)}${place ? `　📍 ${esc(place)}` : ''}</p>
       <p>👥 共 ${c.people} 人（我${state.friends ? ` + 朋友 ${state.friends} 人` : ''}）</p>
-      ${lineup.length ? `<p>🎤 ${lineup.map(esc).join('、')}</p>` : ''}
     </div>
     <h2>🏨 住房</h2>
     ${lodgings.length ? lodgings.map((r) => `<div class="ec-item">
