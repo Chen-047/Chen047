@@ -7,6 +7,7 @@ import { auth } from './auth.js';
 
 const $app = document.getElementById('app');
 const $dialog = document.getElementById('form-dialog');
+const $banner = document.getElementById('banner');
 
 // ---------- 小工具 ----------
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -36,9 +37,16 @@ const routes = [
 ];
 
 async function render() {
-  // 未登入：只顯示登入畫面
-  document.body.classList.toggle('logged-out', auth.enabled && !auth.signedIn);
-  if (auth.enabled && !auth.signedIn) { $app.innerHTML = viewLogin(); return; }
+  // 訪客模式下每次換頁都重新確認開關，主人重新開啟保護後會立刻回到登入畫面
+  if (auth.enabled && !auth.signedIn) await auth.loadSettings();
+  const paused = auth.enabled && !auth.loginRequired;
+  $banner.hidden = !paused;
+  $banner.innerHTML = paused ? `🔓 登入保護已暫停（測試模式）：知道網址的人都能看到和修改資料。${auth.signedIn ? '<a href="#/settings">到設定重新開啟</a>' : '<a href="#/login">登入</a>'}` : '';
+  if (location.hash === '#/login' && auth.signedIn) { location.hash = '#/'; return; }
+  // 未登入且需要登入（或主動要登入）：只顯示登入畫面
+  const showLogin = auth.enabled && !auth.signedIn && (!auth.guest || location.hash === '#/login');
+  document.body.classList.toggle('logged-out', showLogin);
+  if (showLogin) { $app.innerHTML = viewLogin(); return; }
   const hash = location.hash || '#/';
   document.querySelectorAll('nav a').forEach((a) => {
     const target = a.getAttribute('href');
@@ -50,7 +58,7 @@ async function render() {
       const loading = setTimeout(() => { $app.innerHTML = '<p class="muted">載入中…</p>'; }, 150);
       try { $app.innerHTML = await view(...m.slice(1)); }
       catch (e) {
-        if (e.auth) { auth.clear(); loginNotice = e.message; return render(); }
+        if (e.auth) { auth.clear(); auth.loginRequired = true; loginNotice = e.message; return render(); }
         $app.innerHTML = `<p class="error">載入失敗：${esc(e.message)}</p>`;
       }
       finally { clearTimeout(loading); }
@@ -232,7 +240,15 @@ async function viewPlans() {
 // ---------- 頁面：設定（備份） ----------
 async function viewSettings() {
   return `<h1>設定與備份</h1>
-    ${auth.enabled ? `<section class="card ${auth.recovering ? 'highlight' : ''}">
+    ${auth.enabled ? `<section class="card ${auth.loginRequired ? '' : 'warn'}">
+      <h2>登入保護</h2>
+      <p>目前：<b>${auth.loginRequired ? '🔒 開啟（需要登入才能使用）' : '🔓 暫停中（不用登入就能使用）'}</b></p>
+      ${auth.signedIn
+        ? `<button data-action="toggle-login" class="${auth.loginRequired ? '' : 'primary'}">${auth.loginRequired ? '暫停登入保護' : '重新開啟登入保護'}</button>`
+        : '<p class="muted">要重新開啟，請先 <a href="#/login">登入</a>。</p>'}
+      <p class="muted">測試時可暫時關閉。暫停期間任何知道網址的人都能看到和修改資料，新增的資料仍歸你的帳號，重新開啟後不會遺失。</p>
+    </section>` : ''}
+    ${auth.enabled && auth.signedIn ? `<section class="card ${auth.recovering ? 'highlight' : ''}">
       <h2>帳號</h2>
       ${auth.recovering ? '<p class="notice">請設定新的密碼。</p>' : ''}
       <p>登入帳號：<b>${esc(auth.user?.email || '')}</b></p>
@@ -323,6 +339,12 @@ document.addEventListener('click', async (e) => {
       if (location.hash.startsWith('#/festivals/') && b.dataset.del === 'festivals') location.hash = '#/festivals';
       else render();
     }
+  } else if (b.dataset.action === 'toggle-login') {
+    const pause = auth.loginRequired;
+    if (pause && !confirm('暫停登入保護後，任何知道網址的人都能看到和修改你的資料。\n測試完請記得回來重新開啟。\n\n確定暫停？')) return;
+    b.disabled = true;
+    try { await auth.setLoginRequired(!pause); } catch (err) { alert(err.message); }
+    render();
   } else if (b.dataset.action === 'logout') {
     if (!confirm('確定登出？')) return;
     await auth.signOut();
@@ -364,7 +386,8 @@ document.addEventListener('submit', async (e) => {
   try {
     if (form.dataset.form === 'login') {
       await auth.signIn(form.elements.email.value.trim(), form.elements.password.value);
-      render();
+      await auth.loadSettings();
+      if (location.hash === '#/login') location.hash = '#/'; else render();
     } else if (form.dataset.form === 'password') {
       if (form.elements.password.value !== form.elements.confirm.value) throw new Error('兩次輸入的密碼不一樣');
       await auth.changePassword(form.elements.password.value);
@@ -388,5 +411,8 @@ document.addEventListener('change', async (e) => {
 });
 
 initTheme();
-if (auth.signedIn && !auth.user?.email) auth.loadUser().catch(() => {}).finally(render);
-else render();
+(async () => {
+  if (auth.enabled) await auth.loadSettings();
+  if (auth.signedIn && !auth.user?.email) await auth.loadUser().catch(() => {});
+  render();
+})();
