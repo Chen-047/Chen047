@@ -132,6 +132,9 @@ dialog.wide { width: min(820px, 98vw); }
 .search-grid .wide { grid-column: 1 / -1; }
 .search-summary { background: var(--accent-soft); border-radius: 8px; padding: .5rem .8rem; margin: .25rem 0 .75rem; }
 .search-summary p { margin: .15rem 0; }
+.search-h { font-size: .95rem; margin: .75rem 0 .4rem; }
+.copy-row { display: flex; align-items: center; gap: .5rem; margin-bottom: .5rem; }
+.copy-row code { flex: 1; font-family: inherit; font-size: .85rem; background: var(--bg); border: 1px dashed var(--line); border-radius: 8px; padding: .4rem .6rem; user-select: all; }
 .search-links { display: grid; grid-template-columns: repeat(2, 1fr); gap: .5rem; margin-bottom: .5rem; }
 .search-link { display: flex; flex-direction: column; gap: .15rem; border: 1px solid var(--line); border-radius: 10px; padding: .6rem .8rem; color: var(--text); background: var(--card); }
 .search-link:hover { border-color: var(--accent); text-decoration: none; }

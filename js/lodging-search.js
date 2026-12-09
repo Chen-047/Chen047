@@ -59,6 +59,26 @@ export function searchLinks(q, { people, checkIn, checkOut }, p) {
   ];
 }
 
+// 這些網站的搜尋網址需要站內代碼（城市 ID 等），無法直接帶入條件：
+// 開啟訂房首頁，搭配「複製搜尋條件」貼上
+export const MANUAL_SITES = [
+  { name: 'trivago', url: 'https://www.trivago.com.tw/', note: '比價網站，一次比多家訂房網' },
+  { name: 'ezTravel 易遊網', url: 'https://hotel.eztravel.com.tw/', note: '台灣在地平台，國內住宿多' },
+  { name: 'Trip.com', url: 'https://tw.trip.com/hotels/', note: '亞洲住宿多，常有折扣' },
+  { name: 'Klook', url: 'https://www.klook.com/zh-TW/hotels/', note: '可搭配票券、交通一起訂' },
+];
+
+// 給手動網站貼上用的文字
+export function conditionText(v, p) {
+  const fmt = (d) => d.replaceAll('-', '/');
+  return [
+    v.q,
+    v.checkIn && v.checkOut && p.nights > 0 ? `${fmt(v.checkIn)}–${fmt(v.checkOut)}（${p.nights} 晚）` : '',
+    `${v.people} 人 ${p.rooms} 間`,
+    p.night ? `每晚 NT$${p.night.toLocaleString('zh-TW')} 以下` : '',
+  ].filter(Boolean).join('｜');
+}
+
 const KEY = (fid) => `pmp001:lodging-search:${fid}`;
 
 export async function openLodgingSearch(festivalId, onAdd) {
@@ -85,7 +105,12 @@ export async function openLodgingSearch(festivalId, onAdd) {
         <label class="field"><span>預算算法</span><select name="mode">${BUDGET_MODES.map(([v, l]) => `<option value="${v}" ${s.mode === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       </div>
       <div class="search-summary" data-x="summary"></div>
+      <h3 class="search-h">自動帶入條件</h3>
       <div class="search-links" data-x="links"></div>
+      <h3 class="search-h">更多訂房網站 <small class="muted">（開啟後在網站上輸入條件）</small></h3>
+      <div class="copy-row"><code data-x="cond"></code><button type="button" class="small" data-x="copy">📋 複製搜尋條件</button></div>
+      <div class="search-links">${MANUAL_SITES.map((l) => `<a class="search-link" href="${esc(l.url)}" target="_blank" rel="noopener">
+        <b>${esc(l.name)} ↗</b><span class="muted">${esc(l.note)}</span></a>`).join('')}</div>
       <div class="actions-bar">
         <button type="button" data-x="close">關閉</button>
         <button type="button" class="primary" data-x="add">＋ 記下選好的住房</button>
@@ -116,12 +141,19 @@ export async function openLodgingSearch(festivalId, onAdd) {
       ? searchLinks(v.q, v, p).map((l) => `<a class="search-link" href="${esc(l.url)}" target="_blank" rel="noopener">
           <b>${esc(l.name)} ↗</b><span class="muted">${esc(l.note)}</span></a>`).join('')
       : '<p class="muted">請先填地點。</p>';
+    $dialog.querySelector('[data-x=cond]').textContent = conditionText(v, p);
   };
   draw();
   $dialog.oninput = draw;
   $dialog.onclick = (e) => {
     const x = e.target.closest('button')?.dataset.x;
     if (x === 'close') $dialog.close();
+    if (x === 'copy') {
+      const btn = e.target.closest('button');
+      const text = $dialog.querySelector('[data-x=cond]').textContent;
+      const done = (ok) => { btn.textContent = ok ? '✅ 已複製' : '請手動選取複製'; setTimeout(() => { btn.textContent = '📋 複製搜尋條件'; }, 1500); };
+      (navigator.clipboard?.writeText(text) || Promise.reject()).then(() => done(true), () => done(false));
+    }
     if (x === 'add') {
       const v = read();
       $dialog.close();
