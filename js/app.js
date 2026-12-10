@@ -5,6 +5,7 @@ import { openExport } from './export.js';
 import { openLodgingSearch } from './lodging-search.js';
 import { openTransitSearch } from './transit-search.js';
 import { costText, prefetchFares } from './fares.js';
+import { openFoodSearch, foodMapUrl } from './food-search.js';
 import { initTheme } from './theme.js';
 import { auth } from './auth.js';
 
@@ -20,6 +21,8 @@ const today = () => new Date().toISOString().slice(0, 10);
 const fmtDate = (d) => (d ? d.replace('T', ' ').slice(0, 16).replace(/ 00:00$/, '') : '—'); // 00:00 代表沒填時間
 const byDate = (k) => (a, b) => (a[k] || '9999').localeCompare(b[k] || '9999');
 const parkingLink = (place) => (place ? `<a class="parking" href="${esc(parkingUrl(place))}" target="_blank" rel="noopener">🅿️ 附近停車場</a>` : '');
+// 附近美食：開對話框選類別，搜尋 Google 地圖
+const foodLink = (fid, place) => (place ? `<button type="button" class="link-btn" data-action="find-food" data-id="${esc(fid)}" data-place="${esc(place)}">🍜 附近美食</button>` : '');
 const link = (url, text = '連結') => (url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(text)}</a>` : '');
 const daysUntil = (d) => Math.round((new Date(d) - new Date(today())) / 86400000);
 
@@ -173,7 +176,7 @@ async function viewFestivals() {
 async function viewFestivalDetail(id) {
   const f = await store.get('festivals', id);
   if (!f) return '<p>找不到這筆活動。<a href="#/festivals">回列表</a></p>';
-  const [records, lodgings, transports] = await Promise.all(['attendances', 'lodgings', 'transports'].map((t) => store.list(t)));
+  const [records, lodgings, transports, foods] = await Promise.all(['attendances', 'lodgings', 'transports', 'foods'].map((t) => store.list(t)));
   const mine = (rows) => rows.filter((r) => r.festival_id === id);
   // 台鐵／捷運票價、開車國道里程在背景查，查到後重畫這頁
   const here = location.hash;
@@ -192,7 +195,7 @@ async function viewFestivalDetail(id) {
       <dl class="kv">
         <dt>類型</dt><dd>${esc(catLabel(f))}</dd>
         <dt>日期</dt><dd>${esc(festivalRange(f))}</dd>
-        <dt>地點</dt><dd>${esc([f.city, f.venue].filter(Boolean).join('・') || '—')} ${parkingLink([f.city, f.venue].filter(Boolean).join(''))}</dd>
+        <dt>地點</dt><dd>${esc([f.city, f.venue].filter(Boolean).join('・') || '—')} ${parkingLink([f.city, f.venue].filter(Boolean).join(''))} ${foodLink(f.id, [f.city, f.venue].filter(Boolean).join(' '))}</dd>
         <dt>售票日</dt><dd>${esc(f.ticket_sale_date || '—')}</dd>
         <dt>連結</dt><dd>${link(f.official_url, '官網')} ${link(f.ticket_url, '售票')}</dd>
         ${f.note ? `<dt>備註</dt><dd class="pre">${esc(f.note)}</dd>` : ''}
@@ -200,6 +203,7 @@ async function viewFestivalDetail(id) {
     </section>
     ${section('住房', 'lodgings', mine(lodgings).sort(byDate('check_in')), id, lodgingRow, `<button data-action="find-lodging" data-id="${esc(id)}">🔍 找住房</button>`)}
     ${section('交通', 'transports', mine(transports).sort(byDate('depart_at')), id, transportRow, `<button data-action="find-transit" data-id="${esc(id)}">🚄 查時刻表</button>`)}
+    ${section('美食', 'foods', mine(foods).sort((a, b) => (a.status === b.status ? 0 : a.status === 'want' ? -1 : 1)), id, foodRow, `<button data-action="find-food" data-id="${esc(id)}">🍜 附近美食</button>`)}
     ${section('參加紀錄', 'attendances', mine(records).sort(byDate('attended_date')), id, recordRow)}`;
 }
 
@@ -212,7 +216,10 @@ function section(title, table, rows, fid, rowFn, extra = '') {
 const rowActions = (table, id) => `<span class="actions"><button class="small" data-edit="${table}" data-id="${esc(id)}">編輯</button><button class="small danger" data-del="${table}" data-id="${esc(id)}">刪除</button></span>`;
 
 const lodgingRow = (r) => `<div><b>${esc(r.name)}</b> <span class="pill">${esc(opt('lodgings', 'status', r.status))}</span>
-  <div class="muted">${esc(r.check_in || '?')} → ${esc(r.check_out || '?')}${r.price ? `・$${esc(r.price)}` : ''}${r.cancel_deadline ? `・免費取消至 ${esc(r.cancel_deadline)}` : ''} ${link(r.booking_url, '訂房頁')} ${parkingLink(r.address || r.name)}</div></div>`;
+  <div class="muted">${esc(r.check_in || '?')} → ${esc(r.check_out || '?')}${r.price ? `・$${esc(r.price)}` : ''}${r.cancel_deadline ? `・免費取消至 ${esc(r.cancel_deadline)}` : ''} ${link(r.booking_url, '訂房頁')} ${parkingLink(r.address || r.name)} ${r.status !== 'cancelled' ? foodLink(r.festival_id, r.address || r.name) : ''}</div></div>`;
+const foodRow = (r) => `<div><b>${esc(r.name)}</b> <span class="pill">${esc(opt('foods', 'kind', r.kind))}</span> <span class="pill ${r.status === 'ate' ? 's-done' : ''}">${esc(opt('foods', 'status', r.status))}</span>${r.status === 'ate' && r.rating ? ` ${'★'.repeat(Number(r.rating))}` : ''}
+  <div class="muted">${esc(r.address || '地址未填')}${Number(r.budget) > 0 ? `・每人約 $${Number(r.budget).toLocaleString('zh-TW')}` : ''} <a href="${esc(foodMapUrl(r))}" target="_blank" rel="noopener">🗺️ 地圖</a></div>
+  ${r.note ? `<div class="muted pre">${esc(r.note)}</div>` : ''}</div>`;
 const transportRow = (r) => `<div><b>${esc(opt('transports', 'direction', r.direction))}・${esc(opt('transports', 'mode', r.mode))}</b> <span class="pill">${esc(opt('transports', 'status', r.status))}</span>
   ${['hsr', 'train'].includes(r.mode) ? `<button class="small" data-action="find-transit" data-id="${esc(r.festival_id)}" data-record="${esc(r.id)}">🔍 查時刻</button>` : ''}
   <div class="muted">${esc(fmtDate(r.depart_at))}・${esc(r.from_place || '?')} → ${esc(r.to_place || '?')}${costText(r) ? `・${esc(costText(r))}` : ''} ${link(r.booking_url, '訂票頁')}</div>
@@ -259,6 +266,7 @@ async function viewPlans() {
          ／ 交通：${done(T) ? '✅ 已訂' : T.length ? '🟡 規劃中' : '⬜ 未規劃'}（${T.length} 筆）</p>
         <button class="small" data-new="lodgings" data-festival="${esc(f.id)}">＋ 住房</button>
         <button class="small" data-new="transports" data-festival="${esc(f.id)}">＋ 交通</button>
+        <button class="small" data-new="foods" data-festival="${esc(f.id)}">＋ 美食</button>
       </section>`;
     }).join('')}`;
 }
@@ -402,6 +410,8 @@ document.addEventListener('click', async (e) => {
         else openForm('transports', null, { festival_id: fid, ...values });
       },
     });
+  } else if (b.dataset.action === 'find-food') {
+    openFoodSearch(b.dataset.id, b.dataset.place || '', (preset) => openForm('foods', null, preset));
   } else if (b.dataset.action === 'find-lodging') {
     openLodgingSearch(b.dataset.id, (preset) => openForm('lodgings', null, preset));
   } else if (b.dataset.action === 'export-trip') {

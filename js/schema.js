@@ -52,6 +52,20 @@ export const TABLES = {
       { key: 'note', label: '備註', type: 'textarea' },
     ],
   },
+  foods: {
+    label: '美食',
+    titleField: 'name',
+    fields: [
+      { key: 'festival_id', label: '活動', type: 'ref', ref: 'festivals', required: true },
+      { key: 'name', label: '店名', type: 'text', required: true },
+      { key: 'kind', label: '類型', type: 'select', options: [['snack', '小吃'], ['restaurant', '餐廳'], ['cafe', '咖啡甜點'], ['brunch', '早午餐'], ['late_night', '宵夜'], ['bar', '酒吧'], ['other', '其他']], default: 'snack' },
+      { key: 'address', label: '地址', type: 'text', hint: '可從 Google 地圖複製；會用店名＋地址產生地圖連結' },
+      { key: 'budget', label: '每人預算', type: 'number', min: 0, hint: '匯出行程時列入費用分攤（預設每人各付）' },
+      { key: 'status', label: '狀態', type: 'select', options: [['want', '想吃'], ['ate', '吃過']], default: 'want' },
+      { key: 'rating', label: '評分（1-5）', type: 'number', min: 1, max: 5, showIf: { status: ['ate'] } },
+      { key: 'note', label: '備註', type: 'textarea', hint: '例如推薦菜色、營業時間、要不要訂位' },
+    ],
+  },
   transports: {
     label: '交通',
     titleField: 'mode',
@@ -79,7 +93,7 @@ export const TABLES = {
 
 // 刪除活動時一併刪除的子資料（對應 SQL 的 ON DELETE CASCADE）
 export const CASCADE = {
-  festivals: [['attendances', 'festival_id'], ['lodgings', 'festival_id'], ['transports', 'festival_id']],
+  festivals: [['attendances', 'festival_id'], ['lodgings', 'festival_id'], ['transports', 'festival_id'], ['foods', 'festival_id']],
 };
 
 // 開車的費用拆成：油錢（price）、停車費、ETC

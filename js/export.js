@@ -17,9 +17,11 @@ const today = () => new Date().toISOString().slice(0, 10);
 const SHARED_MODES = ['car', 'other'];
 
 export async function openExport(festivalId) {
-  const [f, lodgingsAll, transportsAll] = await Promise.all([
-    store.get('festivals', festivalId), store.list('lodgings'), store.list('transports'),
+  const [f, lodgingsAll, transportsAll, foodsAll] = await Promise.all([
+    store.get('festivals', festivalId), store.list('lodgings'), store.list('transports'), store.list('foods'),
   ]);
+  // 美食只把餐費列入分攤，不放進行程卡片
+  const foods = foodsAll.filter((r) => r.festival_id === festivalId && Number(r.budget) > 0);
   const lodgings = lodgingsAll.filter((r) => r.festival_id === festivalId && r.status !== 'cancelled')
     .sort((a, b) => (a.check_in || '9999').localeCompare(b.check_in || '9999'));
   const transports = transportsAll.filter((r) => r.festival_id === festivalId)
@@ -38,6 +40,8 @@ export async function openExport(festivalId) {
         return { label: k ? `${base}・${k}` : base, price: p.price, split: SHARED_MODES.includes(r.mode) };
       });
     }),
+    // 餐費：填的是每人預算，預設每人各付
+    ...foods.map((r) => ({ label: `餐費・${r.name}`, price: Number(r.budget), split: false })),
   ];
   const state = { friends: 0, ticket: 0, items };
 

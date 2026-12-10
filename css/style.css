@@ -168,3 +168,7 @@ dialog.wide { width: min(820px, 98vw); }
 
 /* 開車：Google 地圖路線連結 */
 .drive-links { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin-top: .25rem; font-size: .9em; }
+
+/* 附近美食：看起來像連結的按鈕 */
+.link-btn { background: none; border: none; padding: 0; color: var(--accent); cursor: pointer; font: inherit; font-size: .9rem; white-space: nowrap; }
+.link-btn:hover { text-decoration: underline; }
