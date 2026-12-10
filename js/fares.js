@@ -99,7 +99,8 @@ export function etcInfo(r) {
   const auto = !(km > 0);
   if (auto) km = cache[keyOf('route', place(r.from_place), place(r.to_place))]?.km;
   if (!(km >= 0) || km == null) return null;
-  return { price: tollFee(km, !!r.holiday), km: Math.round(km), auto };
+  // 去回程：兩趟分開算（通常不同天，各有每日 20 公里免費）
+  return { price: tollFee(km, !!r.holiday) * trips(r), km: Math.round(km), auto };
 }
 
 const needsFare = (r) => ['train', 'metro'].includes(r.mode) && !Number(r.price)
@@ -118,14 +119,18 @@ export async function prefetchFares(records) {
 }
 
 // 交通紀錄的每人票價試算：{ price, label }；沒有填費用時才使用
+// 去回程：試算金額算兩趟
+export const trips = (r) => (r.direction === 'round' ? 2 : 1);
+const roundTag = (r) => (trips(r) > 1 ? '・來回' : '');
+
 export function fareInfo(r) {
   if (r.mode === 'hsr') {
     const price = hsrFare(hsrStationOf(r.from_place), hsrStationOf(r.to_place));
-    return price ? { price, label: '高鐵標準車廂' } : null;
+    return price ? { price: price * trips(r), label: `高鐵標準車廂${roundTag(r)}` } : null;
   }
   if (['train', 'metro'].includes(r.mode)) {
     const c = cachedFare(r);
-    return c ? { price: c.price, label: c.label } : null;
+    return c ? { price: c.price * trips(r), label: `${c.label}${roundTag(r)}` } : null;
   }
   return null;
 }
@@ -135,7 +140,7 @@ export const estimateFare = (r) => fareInfo(r)?.price ?? null;
 export function costParts(r) {
   const parts = carCosts(r).map(([label, price]) => ({ label, price }));
   const etc = etcInfo(r);
-  if (etc && etc.price > 0) parts.push({ label: 'ETC', price: etc.price, est: `國道${etc.auto ? '約 ' : ' '}${etc.km} 公里${r.holiday ? '・連假' : ''}` });
+  if (etc && etc.price > 0) parts.push({ label: 'ETC', price: etc.price, est: `國道${etc.auto ? '約 ' : ' '}${etc.km} 公里${trips(r) > 1 ? '×來回' : ''}${r.holiday ? '・連假' : ''}` });
   if (!parts.length) {
     const f = fareInfo(r);
     if (f) parts.push({ label: '', price: f.price, est: f.label, perPerson: true });

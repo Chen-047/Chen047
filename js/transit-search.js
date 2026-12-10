@@ -3,6 +3,7 @@
 // - 高鐵、台鐵、各地捷運官網：沒有公開的網址參數，開啟查詢頁並搭配「複製查詢條件」
 import { store } from './store.js';
 import { hsrFare, fetchFare } from './fares.js';
+const tripsOf = (v) => (v.direction === 'round' ? 2 : 1);
 
 const $dialog = document.getElementById('export-dialog');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -83,11 +84,12 @@ export function buildTransit(v) {
 }
 
 const money = (n) => `NT$ ${n.toLocaleString('zh-TW')}`;
-const total = (fare, people) => `<b>${money(fare)}</b>／人${people > 1 ? `，${people} 人共 ${money(fare * people)}` : ''}`;
+// 去回程顯示來回合計
+const total = (fare, people, n = 1) => `${n > 1 ? `單程 ${money(fare)}，來回 ` : ''}<b>${money(fare * n)}</b>／人${people > 1 ? `，${people} 人共 ${money(fare * n * people)}` : ''}`;
 function fareLine(v, r) {
   if (v.mode === 'hsr') {
     const fare = hsrFare(r.fromSt, r.toSt);
-    return fare ? `<p>💰 標準車廂對號座全票 ${total(fare, v.people)}</p>` : '';
+    return fare ? `<p>💰 標準車廂對號座全票 ${total(fare, v.people, tripsOf(v))}</p>` : '';
   }
   return r.fromSt && r.toSt ? '<p class="muted" data-x="fare">💰 查詢台鐵票價中…</p>' : '';
 }
@@ -99,7 +101,7 @@ async function fillTrainFare($box, v, r) {
   if (!el.isConnected) return f?.price ?? null;
   el.classList.toggle('muted', !f);
   el.innerHTML = f
-    ? `💰 ${esc(f.label)}全票 ${total(f.price, v.people)}${f.options.length > 1 ? `<br><small class="muted">其他車種：${f.options.slice(1).map((o) => `${esc(o.label)} ${money(o.price)}`).join('、')}</small>` : ''}`
+    ? `💰 ${esc(f.label)}全票 ${total(f.price, v.people, tripsOf(v))}${f.options.length > 1 ? `<br><small class="muted">其他車種：${f.options.slice(1).map((o) => `${esc(o.label)} ${money(o.price)}`).join('、')}</small>` : ''}`
     : '💰 查不到台鐵票價（站名需為台鐵站，例如 台北、新竹），可在台鐵官網查詢後填入費用。';
   return f?.price ?? null;
 }
@@ -135,7 +137,7 @@ export async function openTransitSearch(festivalId, { record, onSave } = {}) {
       <p class="muted">產生時刻表與路線查詢連結，點了會開新分頁。這裡不處理任何訂票付款。</p>
       <div class="search-grid">
         <label class="field"><span>交通方式</span><select name="mode"><option value="hsr" ${v0.mode === 'hsr' ? 'selected' : ''}>高鐵</option><option value="train" ${v0.mode === 'train' ? 'selected' : ''}>台鐵</option></select></label>
-        <label class="field"><span>方向</span><select name="direction"><option value="go" ${direction === 'go' ? 'selected' : ''}>去程</option><option value="back" ${direction === 'back' ? 'selected' : ''}>回程</option><option value="local" ${direction === 'local' ? 'selected' : ''}>當地移動</option></select></label>
+        <label class="field"><span>方向</span><select name="direction"><option value="go" ${direction === 'go' ? 'selected' : ''}>去程</option><option value="back" ${direction === 'back' ? 'selected' : ''}>回程</option><option value="round" ${direction === 'round' ? 'selected' : ''}>去回程</option></select></label>
         <label class="field"><span>出發地（地址、地標或車站）</span><input name="from" value="${esc(v0.from)}" placeholder="例如 台北市信義區 或 台北車站"></label>
         <label class="field"><span>目的地</span><input name="to" value="${esc(v0.to)}"></label>
         <label class="field"><span>上車站（空白＝自動建議）</span><input name="fromStation" data-x="fromSt" value="${esc(v0.fromStation)}"></label>
@@ -178,11 +180,13 @@ export async function openTransitSearch(festivalId, { record, onSave } = {}) {
     return { v, r };
   };
   draw();
+  let lastDir = direction;
   $dialog.oninput = (e) => {
-    // 切換方向時，出發地與目的地對調
-    if (e.target.name === 'direction' && ['go', 'back'].includes(e.target.value)) {
+    // 去程／去回程是「家 → 活動」，回程相反；方向在這兩組之間切換才對調
+    if (e.target.name === 'direction' && (e.target.value === 'back') !== (lastDir === 'back')) {
       const a = $form.elements.from.value; $form.elements.from.value = $form.elements.to.value; $form.elements.to.value = a;
     }
+    if (e.target.name === 'direction') lastDir = e.target.value;
     draw();
   };
   $dialog.onclick = async (e) => {
@@ -196,7 +200,7 @@ export async function openTransitSearch(festivalId, { record, onSave } = {}) {
     if (x === 'save') {
       const { v, r } = draw();
       // 記住家裡（去程出發地／回程目的地），下次預設帶入
-      const homeVal = v.direction === 'back' ? v.to : v.direction === 'go' ? v.from : '';
+      const homeVal = v.direction === 'back' ? v.to : v.from;
       if (homeVal && !record) localStorage.setItem(HOME_KEY, homeVal);
       const values = {
         mode: v.mode, direction: v.direction,
@@ -206,7 +210,7 @@ export async function openTransitSearch(festivalId, { record, onSave } = {}) {
       };
       // 票價：新增時帶入；更新既有交通時只在還沒填費用時帶入，避免蓋掉自己填的金額
       const fare = v.mode === 'hsr' ? hsrFare(r.fromSt, r.toSt) : (await fetchFare('train', r.fromSt, r.toSt))?.price;
-      if (fare && (!record || !record.price)) values.price = fare;
+      if (fare && (!record || !record.price)) values.price = fare * tripsOf(v);
       $dialog.close();
       await onSave(values);
     }
