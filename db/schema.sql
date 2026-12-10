@@ -70,7 +70,7 @@ create table transports (
   id                uuid primary key default gen_random_uuid(),
   owner_id          uuid default auth.uid() references auth.users(id), -- 預留：加登入時使用
   festival_id       uuid not null references festivals(id) on delete cascade,
-  direction         text not null default 'go' check (direction in ('go','back','local')),
+  direction         text not null default 'go' check (direction in ('go','back','round')),
   mode              text not null default 'hsr' check (mode in ('hsr','train','metro','bus','flight','car','shuttle','other')),
   depart_at         timestamp,
   from_place        text,
