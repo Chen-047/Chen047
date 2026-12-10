@@ -43,6 +43,8 @@ create table attendances (
   updated_at    timestamptz not null default now()
 );
 
+-- 美食清單 foods：見 db/007_foods.sql（2026-12-10 新增）
+
 -- ========== 行前規劃：住房 ==========
 create table lodgings (
   id               uuid primary key default gen_random_uuid(),
