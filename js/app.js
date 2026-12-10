@@ -1,6 +1,6 @@
 // 主程式：hash 路由 + 各頁面 + 共用表單
 import { store } from './store.js';
-import { TABLES, optionLabel, parkingUrl } from './schema.js';
+import { TABLES, optionLabel, parkingUrl, driveUrl } from './schema.js';
 import { openExport } from './export.js';
 import { openLodgingSearch } from './lodging-search.js';
 import { openTransitSearch } from './transit-search.js';
@@ -216,7 +216,17 @@ const lodgingRow = (r) => `<div><b>${esc(r.name)}</b> <span class="pill">${esc(o
 const transportRow = (r) => `<div><b>${esc(opt('transports', 'direction', r.direction))}・${esc(opt('transports', 'mode', r.mode))}</b> <span class="pill">${esc(opt('transports', 'status', r.status))}</span>
   ${['hsr', 'train'].includes(r.mode) ? `<button class="small" data-action="find-transit" data-id="${esc(r.festival_id)}" data-record="${esc(r.id)}">🔍 查時刻</button>` : ''}
   <div class="muted">${esc(fmtDate(r.depart_at))}・${esc(r.from_place || '?')} → ${esc(r.to_place || '?')}${costText(r) ? `・${esc(costText(r))}` : ''} ${link(r.booking_url, '訂票頁')}</div>
-  ${r.mode === 'car' && r.parking_place ? `<div class="muted">🅿️ 停車：${esc(r.parking_place)}</div>` : ''}</div>`;
+  ${r.mode === 'car' && r.parking_place ? `<div class="muted">🅿️ 停車：${esc(r.parking_place)}</div>` : ''}
+  ${r.mode === 'car' ? driveLinks(r) : ''}</div>`;
+// 開車：Google 地圖路線連結（有填停車場時，另外給一條直接開到停車場的路線）
+const driveLinks = (r) => {
+  const from = String(r.from_place || '').trim(), to = String(r.to_place || '').trim(), park = String(r.parking_place || '').trim();
+  const links = [
+    to ? `<a href="${esc(driveUrl(from, to))}" target="_blank" rel="noopener">🗺️ Google 地圖路線${from ? '' : '（從目前位置）'}</a>` : '',
+    park ? `<a href="${esc(driveUrl(from, park))}" target="_blank" rel="noopener">🅿️ 直接開到停車場</a>` : '',
+  ].filter(Boolean);
+  return links.length ? `<div class="drive-links">${links.join('')}</div>` : '';
+};
 const recordRow = (r) => `<div><b>${esc(r.attended_date || '日期未填')}</b> ${r.rating ? '★'.repeat(Number(r.rating)) : ''}
   ${r.highlights ? `<div class="muted pre">${esc(r.highlights)}</div>` : ''}${r.memo ? `<div class="pre">${esc(r.memo)}</div>` : ''}</div>`;
 

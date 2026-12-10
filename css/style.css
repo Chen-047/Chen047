@@ -165,3 +165,6 @@ dialog.wide { width: min(820px, 98vw); }
   #print-area .export-card { width: auto; padding: 0; }
   @page { margin: 14mm; }
 }
+
+/* 開車：Google 地圖路線連結 */
+.drive-links { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin-top: .25rem; font-size: .9em; }
