@@ -87,6 +87,13 @@ export const carCosts = (r) => (r.mode === 'car'
   ? [['油錢', r.price], ['停車費', r.parking_fee], ['ETC', r.etc_fee]]
   : [['', r.price]]).filter(([, v]) => Number(v) > 0).map(([k, v]) => [k, Number(v)]);
 
+// Google 地圖開車路線（官方 Maps URLs 格式）；沒填出發地時由 Google 地圖用目前位置
+export const driveUrl = (from, to) => {
+  const u = new URL('https://www.google.com/maps/dir/');
+  u.search = new URLSearchParams({ api: '1', ...(from ? { origin: from } : {}), destination: to, travelmode: 'driving' });
+  return u.href;
+};
+
 // Google 地圖搜尋附近停車場（免費、免金鑰，可看即時資訊與導航）
 export const parkingUrl = (place) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${place} 附近停車場`)}`;
 
