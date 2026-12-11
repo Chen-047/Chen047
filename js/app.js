@@ -81,7 +81,8 @@ let loginNotice = '';
 function viewLogin() {
   const notice = loginNotice; loginNotice = '';
   return `<section class="card login-card">
-    <h1>📒 登入人生紀錄</h1>
+    <img class="login-icon" src="icons/icon-192.png" alt="" width="96" height="96">
+    <h1>登入人生紀錄</h1>
     ${notice ? `<p class="notice">${esc(notice)}</p>` : ''}
     <form data-form="login">
       <label class="field"><span>Email</span><input type="email" name="email" autocomplete="username" required></label>
