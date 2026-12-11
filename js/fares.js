@@ -1,6 +1,7 @@
 // 票價試算
 import { CONFIG } from './config.js';
 import { carCosts } from './schema.js';
+import { store } from './store.js';
 
 // 高鐵：標準車廂對號座全票（新台幣／人），依台灣高鐵一般票價表（2026 年適用版本），雙向同價
 // 來源：https://www.thsrc.com.tw/ArticleContent/743c51ac-124d-4b1a-a57b-1fd820848032
@@ -105,12 +106,67 @@ export function etcInfo(r) {
 
 const needsFare = (r) => ['train', 'metro'].includes(r.mode) && !Number(r.price)
   && !fresh(cache[keyOf(r.mode, railStationOf(r.from_place), railStationOf(r.to_place))]);
-const needsRoute = (r) => r.mode === 'car' && !(Number(r.etc_fee) > 0) && !(Number(r.freeway_km) > 0)
+const needsRoute = (r) => r.mode === 'car'
+  && ((!(Number(r.etc_fee) > 0) && !(Number(r.freeway_km) > 0)) || !(Number(r.price) > 0))
   && place(r.from_place) && place(r.to_place) && !fresh(cache[keyOf('route', place(r.from_place), place(r.to_place))]);
+
+// ---------- 開車油錢：總里程 ÷ 油耗 × 油價 ----------
+// 油價：中油最新公告牌價（Edge Function「fuel-price」），瀏覽器存 6 小時；活動當天的油價還不知道，用試算當下的牌價
+// 油耗：這趟有填就用這趟的，否則用「設定 → 我的車」
+const FUEL_KEY = 'pmp001:fuel-price';
+const FUEL_TTL = 6 * 3600000;
+export const FUEL_LABEL = { 92: '92 無鉛', 95: '95 無鉛', 98: '98 無鉛', diesel: '超級柴油' };
+let fuel = (() => { try { return JSON.parse(localStorage.getItem(FUEL_KEY)); } catch { return null; } })();
+let vehicle = null;
+let vehicleLoaded = false;
+export const myVehicle = () => vehicle;
+
+export async function loadFuelPrice() {
+  if (fuel && Date.now() - fuel.t < FUEL_TTL) return false;
+  if (!CONFIG.supabase?.url) return false;
+  try {
+    const j = await (await fetch(`${CONFIG.supabase.url}/functions/v1/fuel-price`)).json();
+    if (!j.ok) return false;
+    fuel = { prices: j.prices, effective: j.effective, t: Date.now() };
+    localStorage.setItem(FUEL_KEY, JSON.stringify(fuel));
+    return true;
+  } catch { return false; }
+}
+// 重新讀「我的車」（設定頁儲存後也會呼叫）；有變動回傳 true
+export async function loadVehicle() {
+  const v = (await store.list('vehicles').catch(() => [])).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))[0] || null;
+  const changed = !vehicleLoaded || JSON.stringify(v) !== JSON.stringify(vehicle);
+  vehicle = v; vehicleLoaded = true;
+  return changed;
+}
+const fuelPrice = (type) => fuel?.prices?.[type] ?? null;
+export const fuelPriceInfo = () => (fuel ? { prices: fuel.prices, effective: fuel.effective } : null);
+
+// 油錢試算：沒填油錢時才算；需要「出發地／目的地」估出的總里程、油耗、油價
+export function fuelInfo(r) {
+  if (r.mode !== 'car' || Number(r.price) > 0) return null;
+  const own = Number(r.fuel_economy) > 0;
+  const econ = own ? Number(r.fuel_economy) : Number(vehicle?.fuel_economy);
+  const type = vehicle?.fuel_type || '95';
+  const km = cache[keyOf('route', place(r.from_place), place(r.to_place))]?.total;
+  const p = fuelPrice(type);
+  if (!(econ > 0) || !(km > 0) || !(p > 0)) return null;
+  const date = fuel.effective ? `${Number(fuel.effective.slice(5, 7))}/${Number(fuel.effective.slice(8, 10))}` : '';
+  return {
+    price: Math.round((km * trips(r) / econ) * p),
+    est: `${Math.round(km)} 公里${trips(r) > 1 ? '×來回' : ''}÷${econ}km/L×${FUEL_LABEL[type]} ${p} 元${date ? `・${date} 牌價` : ''}`,
+  };
+}
+// 開車但沒辦法算油錢的原因（畫面上提示用）
+export const fuelMissing = (r) => (vehicleLoaded && r.mode === 'car' && !(Number(r.price) > 0) && !(Number(r.fuel_economy) > 0) && !(Number(vehicle?.fuel_economy) > 0));
 
 // 先查好沒填費用的台鐵／捷運票價、開車的國道里程；有新結果回傳 true（畫面需要重畫）
 export async function prefetchFares(records) {
   let changed = false;
+  if (records.some((r) => r.mode === 'car')) {
+    if (await loadVehicle()) changed = true;
+    if (records.some((r) => r.mode === 'car' && !(Number(r.price) > 0)) && await loadFuelPrice()) changed = true;
+  }
   for (const r of records) {
     if (needsFare(r) && await fetchFare(r.mode, railStationOf(r.from_place), railStationOf(r.to_place))) changed = true;
     if (needsRoute(r) && await fetchRouteKm(r.from_place, r.to_place)) changed = true;
@@ -139,6 +195,8 @@ export const estimateFare = (r) => fareInfo(r)?.price ?? null;
 // 一筆交通的費用明細：填的金額＋試算（ETC、票價）；est 有值代表是試算
 export function costParts(r) {
   const parts = carCosts(r).map(([label, price]) => ({ label, price }));
+  const gas = fuelInfo(r);
+  if (gas && gas.price > 0) parts.unshift({ label: '油錢', price: gas.price, est: gas.est });
   const etc = etcInfo(r);
   if (etc && etc.price > 0) parts.push({ label: 'ETC', price: etc.price, est: `國道${etc.auto ? '約 ' : ' '}${etc.km} 公里${trips(r) > 1 ? '×來回' : ''}${r.holiday ? '・連假' : ''}` });
   if (!parts.length) {
