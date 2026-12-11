@@ -4,7 +4,7 @@ import { TABLES, optionLabel, parkingUrl, driveUrl } from './schema.js';
 import { openExport } from './export.js';
 import { openLodgingSearch } from './lodging-search.js';
 import { openTransitSearch } from './transit-search.js';
-import { costText, prefetchFares, fuelMissing, loadVehicle, myVehicle, fuelPriceInfo, FUEL_LABEL, loadFuelPrice } from './fares.js';
+import { costText, costDetail, prefetchFares, fuelMissing, loadVehicle, myVehicle, fuelPriceInfo, FUEL_LABEL, loadFuelPrice } from './fares.js';
 import { openFoodSearch, foodMapUrl } from './food-search.js';
 import { openOnboarding, onboardingSeen } from './onboarding.js';
 import { initTheme } from './theme.js';
@@ -225,7 +225,7 @@ const foodRow = (r) => `<div><b>${esc(r.name)}</b> <span class="pill">${esc(opt(
   ${r.note ? `<div class="muted pre">${esc(r.note)}</div>` : ''}</div>`;
 const transportRow = (r) => `<div><b>${esc(opt('transports', 'direction', r.direction))}・${esc(opt('transports', 'mode', r.mode))}</b> <span class="pill">${esc(opt('transports', 'status', r.status))}</span>
   ${['hsr', 'train'].includes(r.mode) ? `<button class="small" data-action="find-transit" data-id="${esc(r.festival_id)}" data-record="${esc(r.id)}">🔍 查時刻</button>` : ''}
-  <div class="muted">${esc(fmtDate(r.depart_at))}・${esc(r.from_place || '?')} → ${esc(r.to_place || '?')}${costText(r) ? `・${esc(costText(r))}` : ''} ${link(r.booking_url, '訂票頁')}</div>
+  <div class="muted">${esc(fmtDate(r.depart_at))}・${esc(r.from_place || '?')} → ${esc(r.to_place || '?')}${costText(r) ? `・<span ${costDetail(r) ? `title="${esc(costDetail(r))}"` : ''}>${esc(costText(r))}</span>` : ''} ${link(r.booking_url, '訂票頁')}</div>
   ${fuelMissing(r) ? '<div class="muted">⛽ 到 <a href="#/settings">設定 → 我的車</a> 填油耗，就能自動試算油錢</div>' : ''}
   ${r.mode === 'car' && r.parking_place ? `<div class="muted">🅿️ 停車：${esc(r.parking_place)}</div>` : ''}
   ${r.mode === 'car' ? driveLinks(r) : ''}</div>`;

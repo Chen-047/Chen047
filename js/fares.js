@@ -196,9 +196,9 @@ export const estimateFare = (r) => fareInfo(r)?.price ?? null;
 export function costParts(r) {
   const parts = carCosts(r).map(([label, price]) => ({ label, price }));
   const gas = fuelInfo(r);
-  if (gas && gas.price > 0) parts.unshift({ label: '油錢', price: gas.price, est: gas.est });
+  if (gas && gas.price > 0) parts.unshift({ label: '油錢', price: gas.price, est: gas.est, formula: true });
   const etc = etcInfo(r);
-  if (etc && etc.price > 0) parts.push({ label: 'ETC', price: etc.price, est: `國道${etc.auto ? '約 ' : ' '}${etc.km} 公里${trips(r) > 1 ? '×來回' : ''}${r.holiday ? '・連假' : ''}` });
+  if (etc && etc.price > 0) parts.push({ label: 'ETC', price: etc.price, est: `國道${etc.auto ? '約 ' : ' '}${etc.km} 公里${trips(r) > 1 ? '×來回' : ''}${r.holiday ? '・連假' : ''}`, formula: true });
   if (!parts.length) {
     const f = fareInfo(r);
     if (f) parts.push({ label: '', price: f.price, est: f.label, perPerson: true });
@@ -206,6 +206,9 @@ export function costParts(r) {
   return parts;
 }
 const dollars = (n) => `$${n.toLocaleString('zh-TW')}`;
-export const costText = (r, money = dollars) => costParts(r).map((p) => `${p.label ? `${p.label} ` : ''}${p.est
-  ? `約 ${money(p.price)}${p.perPerson ? '／人' : ''}（${p.est}試算）`
+// 畫面上只顯示「約 $X（試算）」；detail=true 時附上怎麼算的（滑鼠移上去的說明）
+export const costText = (r, money = dollars, detail = false) => costParts(r).map((p) => `${p.label ? `${p.label} ` : ''}${p.est
+  ? `約 ${money(p.price)}${p.perPerson ? '／人' : ''}（${p.formula && !detail ? '' : p.est}試算）`
   : money(p.price)}`).join('＋');
+// 有公式可看時才回傳說明文字
+export const costDetail = (r) => (costParts(r).some((p) => p.formula) ? costText(r, dollars, true) : '');
