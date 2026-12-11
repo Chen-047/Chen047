@@ -52,6 +52,20 @@ export const TABLES = {
       { key: 'note', label: '備註', type: 'textarea' },
     ],
   },
+  sub_events: {
+    label: '小活動',
+    titleField: 'name',
+    fields: [
+      { key: 'festival_id', label: '活動', type: 'ref', ref: 'festivals', required: true },
+      { key: 'name', label: '名稱', type: 'text', required: true, hint: '例如 簽名會、特典會、After Party' },
+      { key: 'kind', label: '類型', type: 'select', options: [['signing', '簽名／握手會'], ['merch', '周邊販售'], ['after_party', 'After Party'], ['fan_meeting', '粉絲見面會'], ['other', '其他']], default: 'signing' },
+      { key: 'kind_other', label: '自訂類型名稱', type: 'text', showIf: { kind: ['other'] }, hint: '選「其他」時可自己填，例如 拍立得、市集' },
+      { key: 'start_at', label: '日期時間', type: 'datetime-local' },
+      { key: 'place', label: '地點', type: 'text', hint: '留空表示在主活動場地' },
+      { key: 'price', label: '每人費用', type: 'number', min: 0, hint: '匯出行程時列入費用分攤（預設每人各付）' },
+      { key: 'note', label: '備註', type: 'textarea' },
+    ],
+  },
   foods: {
     label: '美食',
     titleField: 'name',
@@ -104,7 +118,7 @@ export const TABLES = {
 
 // 刪除活動時一併刪除的子資料（對應 SQL 的 ON DELETE CASCADE）
 export const CASCADE = {
-  festivals: [['attendances', 'festival_id'], ['lodgings', 'festival_id'], ['transports', 'festival_id'], ['foods', 'festival_id']],
+  festivals: [['attendances', 'festival_id'], ['lodgings', 'festival_id'], ['transports', 'festival_id'], ['foods', 'festival_id'], ['sub_events', 'festival_id']],
 };
 
 // 開車的費用拆成：油錢（price）、停車費、ETC
