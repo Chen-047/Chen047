@@ -5,7 +5,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 const STEPS = [
   {
-    icon: '📒', title: '歡迎來到人生紀錄',
+    icon: '<img src="icons/icon-192.png" alt="" width="72" height="72">', title: '歡迎來到人生紀錄',
     text: '把想去的活動、行前規劃和參加回憶記在同一個地方。音樂祭、演唱會、展覽、旅行都可以。',
     points: ['手機、電腦都能用，資料會自動同步', '接下來用 1 分鐘帶你看一遍，隨時可以按「略過」'],
   },
