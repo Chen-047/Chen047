@@ -19,6 +19,8 @@ header { position: sticky; top: 0; z-index: 5; background: var(--card); border-b
 nav { display: flex; gap: .25rem; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 nav a { padding: .35rem .7rem; border-radius: 999px; color: var(--muted); white-space: nowrap; }
 .theme-toggle { margin-left: auto; padding: .3rem .7rem; font-size: .85rem; border-radius: 999px; white-space: nowrap; }
+.help-btn { margin-left: auto; padding: .3rem .7rem; font-size: .85rem; border-radius: 999px; white-space: nowrap; }
+.help-btn + .theme-toggle { margin-left: 0; }
 nav a.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 
 main { max-width: 960px; margin: 0 auto; padding: 1rem; }
@@ -107,7 +109,7 @@ input[type=checkbox] { width: auto; }
 
 @media (max-width: 600px) {
   /* 手機：標題與模式按鈕同一行，導覽列換到下一行 */
-  .theme-toggle { order: 1; }
+  .theme-toggle, .help-btn { order: 1; }
   .theme-label { display: none; }
   header nav { order: 2; width: 100%; }
   main { padding: .75rem; }
@@ -172,3 +174,19 @@ dialog.wide { width: min(820px, 98vw); }
 /* 附近美食：看起來像連結的按鈕 */
 .link-btn { background: none; border: none; padding: 0; color: var(--accent); cursor: pointer; font: inherit; font-size: .9rem; white-space: nowrap; }
 .link-btn:hover { text-decoration: underline; }
+
+/* 新手導引 */
+dialog.onboarding { width: min(480px, 94vw); overflow: hidden; }
+.ob-wrap { padding: 1.1rem 1.25rem 1rem; display: flex; flex-direction: column; max-height: 92vh; max-height: 92dvh; }
+.ob-body { overflow-y: auto; min-height: 0; flex: 1 1 auto; }
+.ob-top { display: flex; justify-content: space-between; align-items: center; }
+.ob-icon { font-size: 2.6rem; text-align: center; margin: .25rem 0; }
+.onboarding h2 { text-align: center; margin: .25rem 0 .75rem; }
+.onboarding ul { padding-left: 1.2rem; margin: .5rem 0; }
+.onboarding li { margin: .3rem 0; }
+.small-note { font-size: .85rem; }
+.ob-dots { display: flex; justify-content: center; gap: .4rem; margin: 1rem 0 .75rem; }
+.ob-dot { width: .6rem; height: .6rem; padding: 0; border-radius: 50%; border: none; background: var(--line); cursor: pointer; }
+.ob-dot.on { background: var(--accent); }
+.ob-nav { display: flex; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
+.ob-nav > :last-child { margin-left: auto; }

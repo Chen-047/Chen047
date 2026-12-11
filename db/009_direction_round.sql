@@ -2,6 +2,6 @@
 -- 步驟 1（已套用，網站合併前）：允許 round
 alter table public.transports drop constraint transports_direction_check;
 alter table public.transports add constraint transports_direction_check check (direction = any (array['go','back','round','local']));
--- 步驟 2（網站合併後才套用）：拿掉 local
--- alter table public.transports drop constraint transports_direction_check;
--- alter table public.transports add constraint transports_direction_check check (direction = any (array['go','back','round']));
+-- 步驟 2（已於網站合併後套用）：拿掉 local
+alter table public.transports drop constraint transports_direction_check;
+alter table public.transports add constraint transports_direction_check check (direction = any (array['go','back','round']));
