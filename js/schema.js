@@ -57,9 +57,9 @@ export const TABLES = {
     titleField: 'name',
     fields: [
       { key: 'festival_id', label: '活動', type: 'ref', ref: 'festivals', required: true },
-      { key: 'name', label: '名稱', type: 'text', required: true, hint: '例如 簽名會、特典會、After Party' },
-      { key: 'kind', label: '類型', type: 'select', options: [['signing', '簽名／握手會'], ['merch', '周邊販售'], ['after_party', 'After Party'], ['fan_meeting', '粉絲見面會'], ['other', '其他']], default: 'signing' },
-      { key: 'kind_other', label: '自訂類型名稱', type: 'text', showIf: { kind: ['other'] }, hint: '選「其他」時可自己填，例如 拍立得、市集' },
+      { key: 'name', label: '名稱', type: 'text', required: true, hint: '例如 簽名會、慶功宴、順遊景點' },
+      { key: 'kind', label: '類型', type: 'select', options: [['show', '表演／演出'], ['meet', '見面／交流'], ['dining', '聚餐／聚會'], ['shopping', '購物／市集'], ['sightseeing', '參觀／景點'], ['workshop', '體驗／課程'], ['other', '其他']], default: 'show' },
+      { key: 'kind_other', label: '自訂類型名稱', type: 'text', showIf: { kind: ['other'] }, hint: '選「其他」時可自己填' },
       { key: 'start_at', label: '日期時間', type: 'datetime-local' },
       { key: 'place', label: '地點', type: 'text', hint: '留空表示在主活動場地' },
       { key: 'price', label: '每人費用', type: 'number', min: 0, hint: '匯出行程時列入費用分攤（預設每人各付）' },
