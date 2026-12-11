@@ -179,7 +179,7 @@ async function viewFestivals() {
 async function viewFestivalDetail(id) {
   const f = await store.get('festivals', id);
   if (!f) return '<p>找不到這筆活動。<a href="#/festivals">回列表</a></p>';
-  const [records, lodgings, transports, foods] = await Promise.all(['attendances', 'lodgings', 'transports', 'foods'].map((t) => store.list(t)));
+  const [records, lodgings, transports, foods, subs] = await Promise.all(['attendances', 'lodgings', 'transports', 'foods', 'sub_events'].map((t) => store.list(t)));
   const mine = (rows) => rows.filter((r) => r.festival_id === id);
   // 台鐵／捷運票價、開車國道里程在背景查，查到後重畫這頁
   const here = location.hash;
@@ -204,6 +204,7 @@ async function viewFestivalDetail(id) {
         ${f.note ? `<dt>備註</dt><dd class="pre">${esc(f.note)}</dd>` : ''}
       </dl>
     </section>
+    ${section('小活動', 'sub_events', mine(subs).sort(byDate('start_at')), id, (r) => subEventRow(r, f))}
     ${section('住房', 'lodgings', mine(lodgings).sort(byDate('check_in')), id, lodgingRow, `<button data-action="find-lodging" data-id="${esc(id)}">🔍 找住房</button>`)}
     ${section('交通', 'transports', mine(transports).sort(byDate('depart_at')), id, transportRow, `<button data-action="find-transit" data-id="${esc(id)}">🚄 查時刻表</button>`)}
     ${section('美食', 'foods', mine(foods), id, foodRow, `<button data-action="find-food" data-id="${esc(id)}">🍜 附近美食</button>`)}
@@ -220,6 +221,14 @@ const rowActions = (table, id) => `<span class="actions"><button class="small" d
 
 const lodgingRow = (r) => `<div><b>${esc(r.name)}</b> <span class="pill">${esc(opt('lodgings', 'status', r.status))}</span>
   <div class="muted">${esc(r.check_in || '?')} → ${esc(r.check_out || '?')}${r.price ? `・$${esc(r.price)}` : ''}${r.cancel_deadline ? `・免費取消至 ${esc(r.cancel_deadline)}` : ''} ${link(r.booking_url, '訂房頁')} ${parkingLink(r.address || r.name)} ${r.status !== 'cancelled' ? foodLink(r.festival_id, r.address || r.name) : ''}</div></div>`;
+// 小活動：沒填地點就是在主活動場地
+const subEventRow = (r, f) => {
+  const where = String(r.place || '').trim();
+  const mapQ = where || [f.city, f.venue].filter(Boolean).join(' ');
+  return `<div><b>${esc(r.name)}</b> <span class="pill">${esc(typeLabel('sub_events', 'kind', r))}</span>
+  <div class="muted">${esc(r.start_at ? fmtDate(r.start_at) : '時間未定')}・${esc(where || '主活動場地')}${Number(r.price) > 0 ? `・每人 $${Number(r.price).toLocaleString('zh-TW')}` : ''}${mapQ ? ` <a href="https://www.google.com/maps/search/?api=1&amp;query=${esc(encodeURIComponent(mapQ))}" target="_blank" rel="noopener">🗺️ 地圖</a>` : ''}</div>
+  ${r.note ? `<div class="muted pre">${esc(r.note)}</div>` : ''}</div>`;
+};
 const foodRow = (r) => `<div><b>${esc(r.name)}</b> <span class="pill">${esc(typeLabel('foods', 'kind', r))}</span>${r.rating ? ` ${'★'.repeat(Number(r.rating))}` : ''}
   <div class="muted">${esc(r.address || '地址未填')}${Number(r.budget) > 0 ? `・每人約 $${Number(r.budget).toLocaleString('zh-TW')}` : ''} <a href="${esc(foodMapUrl(r))}" target="_blank" rel="noopener">🗺️ 地圖</a></div>
   ${r.note ? `<div class="muted pre">${esc(r.note)}</div>` : ''}</div>`;
@@ -270,6 +279,7 @@ async function viewPlans() {
          ／ 交通：${done(T) ? '✅ 已訂' : T.length ? '🟡 規劃中' : '⬜ 未規劃'}（${T.length} 筆）</p>
         <button class="small" data-new="lodgings" data-festival="${esc(f.id)}">＋ 住房</button>
         <button class="small" data-new="transports" data-festival="${esc(f.id)}">＋ 交通</button>
+        <button class="small" data-new="sub_events" data-festival="${esc(f.id)}">＋ 小活動</button>
         <button class="small" data-new="foods" data-festival="${esc(f.id)}">＋ 美食</button>
       </section>`;
     }).join('')}`;

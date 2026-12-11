@@ -17,9 +17,11 @@ const today = () => new Date().toISOString().slice(0, 10);
 const SHARED_MODES = ['car', 'other'];
 
 export async function openExport(festivalId) {
-  const [f, lodgingsAll, transportsAll, foodsAll] = await Promise.all([
-    store.get('festivals', festivalId), store.list('lodgings'), store.list('transports'), store.list('foods'),
+  const [f, lodgingsAll, transportsAll, foodsAll, subsAll] = await Promise.all([
+    store.get('festivals', festivalId), store.list('lodgings'), store.list('transports'), store.list('foods'), store.list('sub_events'),
   ]);
+  const subs = subsAll.filter((r) => r.festival_id === festivalId)
+    .sort((a, b) => (a.start_at || '9999').localeCompare(b.start_at || '9999'));
   // 美食只把餐費列入分攤，不放進行程卡片
   const foods = foodsAll.filter((r) => r.festival_id === festivalId && Number(r.budget) > 0);
   const lodgings = lodgingsAll.filter((r) => r.festival_id === festivalId && r.status !== 'cancelled')
@@ -40,6 +42,8 @@ export async function openExport(festivalId) {
         return { label: k ? `${base}・${k}` : base, price: p.price, split: SHARED_MODES.includes(r.mode) };
       });
     }),
+    // 小活動：填的是每人費用，預設每人各付
+    ...subs.filter((r) => Number(r.price) > 0).map((r) => ({ label: `小活動・${r.name}`, price: Number(r.price), split: false })),
     // 餐費：填的是每人預算，預設每人各付
     ...foods.map((r) => ({ label: `餐費・${r.name}`, price: Number(r.budget), split: false })),
   ];
@@ -72,7 +76,7 @@ export async function openExport(festivalId) {
     </div>`;
 
   const $preview = $dialog.querySelector('#export-preview');
-  const draw = () => { $preview.innerHTML = card(f, lodgings, transports, state); };
+  const draw = () => { $preview.innerHTML = card(f, lodgings, transports, state, subs); };
   draw();
 
   $dialog.oninput = (e) => {
@@ -107,7 +111,7 @@ export function calcShares(state) {
   };
 }
 
-function card(f, lodgings, transports, state) {
+function card(f, lodgings, transports, state, subs) {
   const c = calcShares(state);
   const range = f.start_date ? (f.end_date && f.end_date !== f.start_date ? `${f.start_date} ～ ${f.end_date}` : f.start_date) : '日期未定';
   const place = [f.city, f.venue].filter(Boolean).join('・');
@@ -118,6 +122,11 @@ function card(f, lodgings, transports, state) {
       <p>📅 ${esc(range)}${place ? `　📍 ${esc(place)}` : ''}</p>
       <p>👥 共 ${c.people} 人（我${state.friends ? ` + 朋友 ${state.friends} 人` : ''}）</p>
     </div>
+    ${subs.length ? `<h2>🎟️ 小活動</h2>
+    ${subs.map((r) => `<div class="ec-item">
+      <b>${esc(r.name)}</b>（${esc(typeLabel('sub_events', 'kind', r))}）
+      <div>${esc(fmtDT(r.start_at) || '時間未定')}　${esc(String(r.place || '').trim() || '主活動場地')}${Number(r.price) > 0 ? `　每人 ${money(r.price)}` : ''}</div>
+    </div>`).join('')}` : ''}
     <h2>🏨 住房</h2>
     ${lodgings.length ? lodgings.map((r) => `<div class="ec-item">
       <b>${esc(r.name)}</b>（${esc(opt('lodgings', 'status', r.status))}）
@@ -141,7 +150,7 @@ function card(f, lodgings, transports, state) {
         <tr class="ec-sub"><td colspan="3">全部總花費（${c.people} 人）</td><td>${money(c.total)}</td></tr>
       </tfoot></table>
       <p class="ec-sub">金額四捨五入到元，加總可能差 1～2 元。</p>`
-    : '<p class="ec-sub">住房與交通都還沒填費用。</p>'}
+    : '<p class="ec-sub">還沒有填任何費用。</p>'}
     <div class="ec-foot">產生日期 ${today()}</div>
   </div>`;
 }
