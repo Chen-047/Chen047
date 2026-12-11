@@ -6,6 +6,7 @@ import { openLodgingSearch } from './lodging-search.js';
 import { openTransitSearch } from './transit-search.js';
 import { costText, prefetchFares } from './fares.js';
 import { openFoodSearch, foodMapUrl } from './food-search.js';
+import { openOnboarding, onboardingSeen } from './onboarding.js';
 import { initTheme } from './theme.js';
 import { auth } from './auth.js';
 
@@ -67,6 +68,7 @@ async function render() {
         $app.innerHTML = `<p class="error">載入失敗：${esc(e.message)}</p>`;
       }
       finally { clearTimeout(loading); }
+      maybeOnboarding(); // 第一次看到主畫面（包含剛登入）時打開新手導引
       return;
     }
   }
@@ -302,6 +304,7 @@ async function viewSettings() {
       <label class="button">匯入 JSON<input type="file" accept="application/json" data-action="import" hidden></label>
     </section>
     <section class="card">
+      <p><button data-action="onboarding">❔ 重看新手導引</button></p>
       <p>網站版本：<b>${esc(document.querySelector('meta[name=app-version]')?.content || '開發版')}</b></p>
       <p class="muted">更新後若畫面怪怪的（新舊功能混在一起），重新整理一次即可；版本號變了代表已載入最新版。</p>
     </section>`;
@@ -410,6 +413,8 @@ document.addEventListener('click', async (e) => {
         else openForm('transports', null, { festival_id: fid, ...values });
       },
     });
+  } else if (b.dataset.action === 'onboarding') {
+    showOnboarding();
   } else if (b.dataset.action === 'find-food') {
     openFoodSearch(b.dataset.id, b.dataset.place || '', (preset) => openForm('foods', null, preset));
   } else if (b.dataset.action === 'find-lodging') {
@@ -457,6 +462,20 @@ document.addEventListener('change', async (e) => {
   alert('匯入完成');
   render();
 });
+
+// 新手導引：右上角按鈕、設定頁按鈕、第一次進站（看得到主畫面時）自動打開
+async function showOnboarding() {
+  const hasData = (await store.list('festivals').catch(() => [])).length > 0;
+  openOnboarding({
+    hasData,
+    onNewFestival: () => { location.hash = '#/festivals'; openForm('festivals', null); },
+  });
+}
+document.getElementById('help-btn').addEventListener('click', showOnboarding);
+function maybeOnboarding() {
+  if (onboardingSeen() || document.body.classList.contains('logged-out') || document.querySelector('dialog[open]')) return;
+  showOnboarding();
+}
 
 initTheme();
 (async () => {

@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="app-version" content="2026.12.10-4">
+  <meta name="app-version" content="2026.12.11-2">
   <title>人生紀錄</title>
   <script>
     // 在畫面出現前套用主題，避免閃一下
     (function () { var t = localStorage.getItem('pmp001:theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; })();
   </script>
-  <link rel="stylesheet" href="css/style.css?v=2026.12.10-4">
+  <link rel="stylesheet" href="css/style.css?v=2026.12.11-2">
 </head>
 <body>
   <header>
@@ -21,6 +21,7 @@
       <a href="#/records">參加紀錄</a>
       <a href="#/settings">設定</a>
     </nav>
+    <button type="button" class="help-btn" id="help-btn" title="使用說明"><span aria-hidden="true">❔</span><span class="theme-label"> 使用說明</span></button>
     <button type="button" class="theme-toggle" id="theme-toggle" title="切換顯示模式"></button>
   </header>
   <div id="banner" class="banner" hidden></div>
@@ -32,22 +33,23 @@
   <script type="importmap">
   {
     "imports": {
-      "./js/app.js": "./js/app.js?v=2026.12.10-4",
-      "./js/store.js": "./js/store.js?v=2026.12.10-4",
-      "./js/schema.js": "./js/schema.js?v=2026.12.10-4",
-      "./js/config.js": "./js/config.js?v=2026.12.10-4",
-      "./js/fares.js": "./js/fares.js?v=2026.12.10-4",
-      "./js/transit-search.js": "./js/transit-search.js?v=2026.12.10-4",
-      "./js/lodging-search.js": "./js/lodging-search.js?v=2026.12.10-4",
-      "./js/food-search.js": "./js/food-search.js?v=2026.12.10-4",
-      "./js/export.js": "./js/export.js?v=2026.12.10-4",
-      "./js/auth.js": "./js/auth.js?v=2026.12.10-4",
-      "./js/theme.js": "./js/theme.js?v=2026.12.10-4",
-      "./js/adapters/local.js": "./js/adapters/local.js?v=2026.12.10-4",
-      "./js/adapters/supabase.js": "./js/adapters/supabase.js?v=2026.12.10-4"
+      "./js/app.js": "./js/app.js?v=2026.12.11-2",
+      "./js/store.js": "./js/store.js?v=2026.12.11-2",
+      "./js/schema.js": "./js/schema.js?v=2026.12.11-2",
+      "./js/config.js": "./js/config.js?v=2026.12.11-2",
+      "./js/fares.js": "./js/fares.js?v=2026.12.11-2",
+      "./js/transit-search.js": "./js/transit-search.js?v=2026.12.11-2",
+      "./js/lodging-search.js": "./js/lodging-search.js?v=2026.12.11-2",
+      "./js/food-search.js": "./js/food-search.js?v=2026.12.11-2",
+      "./js/onboarding.js": "./js/onboarding.js?v=2026.12.11-2",
+      "./js/export.js": "./js/export.js?v=2026.12.11-2",
+      "./js/auth.js": "./js/auth.js?v=2026.12.11-2",
+      "./js/theme.js": "./js/theme.js?v=2026.12.11-2",
+      "./js/adapters/local.js": "./js/adapters/local.js?v=2026.12.11-2",
+      "./js/adapters/supabase.js": "./js/adapters/supabase.js?v=2026.12.11-2"
     }
   }
   </script>
-  <script type="module" src="js/app.js?v=2026.12.10-4"></script>
+  <script type="module" src="js/app.js?v=2026.12.11-2"></script>
 </body>
 </html>
