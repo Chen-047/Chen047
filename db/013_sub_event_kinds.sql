@@ -3,6 +3,6 @@
 alter table public.sub_events drop constraint sub_events_kind_check;
 alter table public.sub_events add constraint sub_events_kind_check check (kind in ('show','meet','dining','shopping','sightseeing','workshop','other','signing','merch','after_party','fan_meeting'));
 alter table public.sub_events alter column kind set default 'show';
--- 步驟 2（網站合併後再套用）：拿掉舊類型
--- alter table public.sub_events drop constraint sub_events_kind_check;
--- alter table public.sub_events add constraint sub_events_kind_check check (kind in ('show','meet','dining','shopping','sightseeing','workshop','other'));
+-- 步驟 2（已於網站合併後套用）：拿掉舊類型
+alter table public.sub_events drop constraint sub_events_kind_check;
+alter table public.sub_events add constraint sub_events_kind_check check (kind in ('show','meet','dining','shopping','sightseeing','workshop','other'));
