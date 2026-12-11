@@ -147,7 +147,8 @@ dialog.wide { width: min(820px, 98vw); }
 /* 匯出卡片固定淺色，不受深色模式影響 */
 .export-card { width: 720px; background: #fff; color: #1f1d1a; padding: 32px 36px; font-family: system-ui, -apple-system, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif; line-height: 1.6; }
 .export-card .ec-head { border-bottom: 3px solid #d9480f; padding-bottom: 12px; margin-bottom: 8px; }
-.export-card .ec-brand { color: #d9480f; font-weight: 700; font-size: 14px; }
+.export-card .ec-brand { color: #d9480f; font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 6px; }
+.export-card .ec-brand img { width: 22px; height: 22px; flex: none; }
 .export-card h1 { font-size: 28px; margin: 4px 0 8px; }
 .export-card h2 { font-size: 18px; margin: 20px 0 6px; color: #d9480f; }
 .export-card p { margin: 2px 0; }

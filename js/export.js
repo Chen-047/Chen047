@@ -113,7 +113,7 @@ function card(f, lodgings, transports, state) {
   const place = [f.city, f.venue].filter(Boolean).join('・');
   return `<div class="export-card">
     <div class="ec-head">
-      <div class="ec-brand">📒 人生紀錄・行程表</div>
+      <div class="ec-brand"><img src="icons/favicon-64.png" alt="" width="22" height="22">人生紀錄・行程表</div>
       <h1>${esc(f.name)}</h1>
       <p>📅 ${esc(range)}${place ? `　📍 ${esc(place)}` : ''}</p>
       <p>👥 共 ${c.people} 人（我${state.friends ? ` + 朋友 ${state.friends} 人` : ''}）</p>
