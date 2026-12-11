@@ -44,7 +44,7 @@ create table attendances (
 );
 
 -- 美食清單 foods：見 db/007_foods.sql（2026-12-10 新增）；kind_other 見 db/011_other_names.sql
--- 小活動 sub_events（主活動底下的簽名會、周邊販售等）：見 db/012_sub_events.sql（2026-12-11 新增）
+-- 小活動 sub_events（主活動底下的演出、見面、聚餐、購物、參觀、體驗）：見 db/012_sub_events.sql、db/013_sub_event_kinds.sql（2026-12-11 新增）
 -- 我的車 vehicles（油耗、油品，給油錢試算）：見 db/010_fuel.sql（2026-12-11 新增）
 
 -- ========== 行前規劃：住房 ==========

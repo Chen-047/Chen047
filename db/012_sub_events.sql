@@ -1,4 +1,5 @@
 -- 2026-12-11：主活動底下的「小活動」（簽名會、周邊販售、After Party…）（已套用到 Supabase；只新增）
+-- 類型已於 013_sub_event_kinds.sql 改成通用分類
 -- 權限與住房／交通／美食相同：已登入只能讀寫自己的資料；登入保護暫停時 anon 可讀寫，新資料歸網站主人
 create table public.sub_events (
   id           uuid primary key default gen_random_uuid(),
