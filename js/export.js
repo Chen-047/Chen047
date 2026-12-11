@@ -1,6 +1,6 @@
 // 匯出行程：彙整一場活動的住房、交通與費用分攤，輸出成圖片或 PDF
 import { store } from './store.js';
-import { TABLES, optionLabel } from './schema.js';
+import { TABLES, optionLabel, typeLabel } from './schema.js';
 import { costParts, costText, prefetchFares } from './fares.js';
 
 const $dialog = document.getElementById('export-dialog');
@@ -33,7 +33,7 @@ export async function openExport(festivalId) {
     ...lodgings.map((r) => ({ label: `住房・${r.name}`, price: Number(r.price) || 0, split: true })),
     // 開車拆成油錢、停車費、ETC 各一筆
     ...transports.flatMap((r) => {
-      const base = `交通・${opt('transports', 'direction', r.direction)} ${opt('transports', 'mode', r.mode)}`;
+      const base = `交通・${opt('transports', 'direction', r.direction)} ${typeLabel('transports', 'mode', r)}`;
       const parts = costParts(r);
       return (parts.length ? parts : [{ label: '', price: 0 }]).map((p) => {
         const k = p.est ? `${p.label}試算` : p.label;
@@ -127,7 +127,7 @@ function card(f, lodgings, transports, state) {
     </div>`).join('') : '<p class="ec-sub">尚未規劃</p>'}
     <h2>🚄 交通</h2>
     ${transports.length ? transports.map((r) => `<div class="ec-item">
-      <b>${esc(opt('transports', 'direction', r.direction))}・${esc(opt('transports', 'mode', r.mode))}</b>（${esc(opt('transports', 'status', r.status))}）
+      <b>${esc(opt('transports', 'direction', r.direction))}・${esc(typeLabel('transports', 'mode', r))}</b>（${esc(opt('transports', 'status', r.status))}）
       <div>${esc(fmtDT(r.depart_at) || '時間未定')}　${esc(r.from_place || '?')} → ${esc(r.to_place || '?')}　${esc(costText(r, money))}</div>
       ${r.mode === 'car' && r.parking_place ? `<div class="ec-sub">🅿️ 停車：${esc(r.parking_place)}</div>` : ''}
     </div>`).join('') : '<p class="ec-sub">尚未規劃</p>'}

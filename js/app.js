@@ -1,6 +1,6 @@
 // 主程式：hash 路由 + 各頁面 + 共用表單
 import { store } from './store.js';
-import { TABLES, optionLabel, parkingUrl, driveUrl } from './schema.js';
+import { TABLES, optionLabel, typeLabel, parkingUrl, driveUrl } from './schema.js';
 import { openExport } from './export.js';
 import { openLodgingSearch } from './lodging-search.js';
 import { openTransitSearch } from './transit-search.js';
@@ -220,10 +220,10 @@ const rowActions = (table, id) => `<span class="actions"><button class="small" d
 
 const lodgingRow = (r) => `<div><b>${esc(r.name)}</b> <span class="pill">${esc(opt('lodgings', 'status', r.status))}</span>
   <div class="muted">${esc(r.check_in || '?')} → ${esc(r.check_out || '?')}${r.price ? `・$${esc(r.price)}` : ''}${r.cancel_deadline ? `・免費取消至 ${esc(r.cancel_deadline)}` : ''} ${link(r.booking_url, '訂房頁')} ${parkingLink(r.address || r.name)} ${r.status !== 'cancelled' ? foodLink(r.festival_id, r.address || r.name) : ''}</div></div>`;
-const foodRow = (r) => `<div><b>${esc(r.name)}</b> <span class="pill">${esc(opt('foods', 'kind', r.kind))}</span>${r.rating ? ` ${'★'.repeat(Number(r.rating))}` : ''}
+const foodRow = (r) => `<div><b>${esc(r.name)}</b> <span class="pill">${esc(typeLabel('foods', 'kind', r))}</span>${r.rating ? ` ${'★'.repeat(Number(r.rating))}` : ''}
   <div class="muted">${esc(r.address || '地址未填')}${Number(r.budget) > 0 ? `・每人約 $${Number(r.budget).toLocaleString('zh-TW')}` : ''} <a href="${esc(foodMapUrl(r))}" target="_blank" rel="noopener">🗺️ 地圖</a></div>
   ${r.note ? `<div class="muted pre">${esc(r.note)}</div>` : ''}</div>`;
-const transportRow = (r) => `<div><b>${esc(opt('transports', 'direction', r.direction))}・${esc(opt('transports', 'mode', r.mode))}</b> <span class="pill">${esc(opt('transports', 'status', r.status))}</span>
+const transportRow = (r) => `<div><b>${esc(opt('transports', 'direction', r.direction))}・${esc(typeLabel('transports', 'mode', r))}</b> <span class="pill">${esc(opt('transports', 'status', r.status))}</span>
   ${['hsr', 'train'].includes(r.mode) ? `<button class="small" data-action="find-transit" data-id="${esc(r.festival_id)}" data-record="${esc(r.id)}">🔍 查時刻</button>` : ''}
   <div class="muted">${esc(fmtDate(r.depart_at))}・${esc(r.from_place || '?')} → ${esc(r.to_place || '?')}${costText(r) ? `・<span ${costDetail(r) ? `title="${esc(costDetail(r))}"` : ''}>${esc(costText(r))}</span>` : ''} ${link(r.booking_url, '訂票頁')}</div>
   ${fuelMissing(r) ? '<div class="muted">⛽ 到 <a href="#/settings">設定 → 我的車</a> 填油耗，就能自動試算油錢</div>' : ''}

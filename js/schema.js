@@ -59,6 +59,7 @@ export const TABLES = {
       { key: 'festival_id', label: '活動', type: 'ref', ref: 'festivals', required: true },
       { key: 'name', label: '店名', type: 'text', required: true },
       { key: 'kind', label: '類型', type: 'select', options: [['snack', '小吃'], ['restaurant', '餐廳'], ['cafe', '咖啡甜點'], ['brunch', '早午餐'], ['late_night', '宵夜'], ['bar', '酒吧'], ['other', '其他']], default: 'snack' },
+      { key: 'kind_other', label: '自訂類型名稱', type: 'text', showIf: { kind: ['other'] }, hint: '選「其他」時可自己填，例如 夜市、甜湯' },
       { key: 'address', label: '地址', type: 'text', hint: '可從 Google 地圖複製；會用店名＋地址產生地圖連結' },
       { key: 'budget', label: '每人預算', type: 'number', min: 0, hint: '匯出行程時列入費用分攤（預設每人各付）' },
       { key: 'rating', label: '評分（1-5）', type: 'number', min: 1, max: 5, hint: '吃過再填' },
@@ -81,6 +82,7 @@ export const TABLES = {
       { key: 'festival_id', label: '活動', type: 'ref', ref: 'festivals', required: true },
       { key: 'direction', label: '方向', type: 'select', options: [['go', '去程'], ['back', '回程'], ['round', '去回程']], default: 'go', hint: '去回程：出發地填去程的起點，試算金額自動算來回兩趟' },
       { key: 'mode', label: '交通方式', type: 'select', options: [['hsr', '高鐵'], ['train', '台鐵'], ['metro', '捷運'], ['bus', '客運'], ['flight', '飛機'], ['car', '開車'], ['shuttle', '接駁車'], ['other', '其他']], default: 'hsr' },
+      { key: 'mode_other', label: '自訂交通方式', type: 'text', showIf: { mode: ['other'] }, hint: '選「其他」時可自己填，例如 機車、計程車、渡輪' },
       { key: 'depart_at', label: '出發時間', type: 'datetime-local' },
       { key: 'from_place', label: '出發地', type: 'text', hint: '高鐵／台鐵／捷運填站名（例如 台北、市政府），沒填費用時會自動試算票價' },
       { key: 'to_place', label: '目的地', type: 'text' },
@@ -123,4 +125,10 @@ export const parkingUrl = (place) => `https://www.google.com/maps/search/?api=1&
 export function optionLabel(field, value) {
   const hit = (field.options || []).find(([v]) => v === value);
   return hit ? hit[1] : value ?? '';
+}
+
+// 選項是「其他」且有填自訂名稱（欄位名＋_other）時，顯示自訂名稱
+export function typeLabel(table, key, r) {
+  const custom = r[key] === 'other' ? String(r[`${key}_other`] || '').trim() : '';
+  return custom || optionLabel(TABLES[table].fields.find((f) => f.key === key), r[key]);
 }
