@@ -44,6 +44,7 @@ create table attendances (
 );
 
 -- 美食清單 foods：見 db/007_foods.sql（2026-12-10 新增）
+-- 我的車 vehicles（油耗、油品，給油錢試算）：見 db/010_fuel.sql（2026-12-11 新增）
 
 -- ========== 行前規劃：住房 ==========
 create table lodgings (
@@ -80,6 +81,7 @@ create table transports (
   etc_fee           numeric(10,0),   -- 開車：ETC 過路費
   freeway_km        numeric(6,1),    -- 開車：收費國道里程（留空＝自動估算，用於 ETC 試算）
   holiday           boolean not null default false, -- 開車：連假（不扣每日 20 公里免費）
+  fuel_economy      numeric(4,1) check (fuel_economy > 0), -- 開車：這趟的油耗（公里／公升，留空＝用「我的車」）
   parking_place     text,            -- 開車：停車場
   status            text not null default 'idea' check (status in ('idea','booked','paid')),
   booking_open_date date,       -- [P2] 推播提醒：開放訂票日（如高鐵 28 天前）

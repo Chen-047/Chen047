@@ -4,7 +4,7 @@ import { TABLES, optionLabel, parkingUrl, driveUrl } from './schema.js';
 import { openExport } from './export.js';
 import { openLodgingSearch } from './lodging-search.js';
 import { openTransitSearch } from './transit-search.js';
-import { costText, prefetchFares } from './fares.js';
+import { costText, prefetchFares, fuelMissing, loadVehicle, myVehicle, fuelPriceInfo, FUEL_LABEL, loadFuelPrice } from './fares.js';
 import { openFoodSearch, foodMapUrl } from './food-search.js';
 import { openOnboarding, onboardingSeen } from './onboarding.js';
 import { initTheme } from './theme.js';
@@ -226,6 +226,7 @@ const foodRow = (r) => `<div><b>${esc(r.name)}</b> <span class="pill">${esc(opt(
 const transportRow = (r) => `<div><b>${esc(opt('transports', 'direction', r.direction))}・${esc(opt('transports', 'mode', r.mode))}</b> <span class="pill">${esc(opt('transports', 'status', r.status))}</span>
   ${['hsr', 'train'].includes(r.mode) ? `<button class="small" data-action="find-transit" data-id="${esc(r.festival_id)}" data-record="${esc(r.id)}">🔍 查時刻</button>` : ''}
   <div class="muted">${esc(fmtDate(r.depart_at))}・${esc(r.from_place || '?')} → ${esc(r.to_place || '?')}${costText(r) ? `・${esc(costText(r))}` : ''} ${link(r.booking_url, '訂票頁')}</div>
+  ${fuelMissing(r) ? '<div class="muted">⛽ 到 <a href="#/settings">設定 → 我的車</a> 填油耗，就能自動試算油錢</div>' : ''}
   ${r.mode === 'car' && r.parking_place ? `<div class="muted">🅿️ 停車：${esc(r.parking_place)}</div>` : ''}
   ${r.mode === 'car' ? driveLinks(r) : ''}</div>`;
 // 開車：Google 地圖路線連結（有填停車場時，另外給一條直接開到停車場的路線）
@@ -276,7 +277,18 @@ async function viewPlans() {
 
 // ---------- 頁面：設定（備份） ----------
 async function viewSettings() {
+  await Promise.all([loadVehicle(), loadFuelPrice()]);
+  const car = myVehicle();
+  const fp = fuelPriceInfo();
   return `<h1>設定與備份</h1>
+    <section class="card">
+      <h2>🚗 我的車</h2>
+      ${car && Number(car.fuel_economy) > 0
+        ? `<p><b>${esc(car.name)}</b>・平均油耗 <b>${esc(car.fuel_economy)}</b> 公里／公升・${esc(FUEL_LABEL[car.fuel_type] || car.fuel_type)}</p>`
+        : '<p class="muted">還沒設定。填好油耗後，開車的交通沒填油錢時會自動試算：總里程 ÷ 油耗 × 中油最新牌價。</p>'}
+      ${fp ? `<p class="muted">目前中油牌價（${esc(fp.effective)} 起）：${Object.entries(fp.prices).map(([k, v]) => `${esc(FUEL_LABEL[k] || k)} ${esc(v)}`).join('・')} 元／公升</p>` : ''}
+      <button ${car ? `data-edit="vehicles" data-id="${esc(car.id)}"` : 'data-new="vehicles"'}>${car ? '編輯' : '＋ 設定我的車'}</button>
+    </section>
     ${auth.enabled ? `<section class="card ${auth.loginRequired ? '' : 'warn'}">
       <h2>登入保護</h2>
       <p>目前：<b>${auth.loginRequired ? '🔒 開啟（需要登入才能使用）' : '🔓 暫停中（不用登入就能使用）'}</b></p>
