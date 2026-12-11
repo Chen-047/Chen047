@@ -89,7 +89,7 @@ export const TABLES = {
       { key: 'etc_fee', label: 'ETC 過路費', type: 'number', showIf: { mode: ['car'] }, hint: '留空會依國道里程自動試算（小型車）' },
       { key: 'freeway_km', label: '收費國道里程（公里）', type: 'number', step: '0.1', min: 0, showIf: { mode: ['car'] }, hint: '留空會用出發地／目的地自動估算；估得不準可自己填' },
       { key: 'fuel_economy', label: '這趟的油耗（公里／公升）', type: 'number', step: '0.1', min: 0.1, showIf: { mode: ['car'] }, hint: '留空會用「設定 → 我的車」的油耗；借別人的車時再填' },
-      { key: 'holiday', label: '連假', type: 'checkbox', text: '連假（不扣每日 20 公里免費）', showIf: { mode: ['car'] } },
+      { key: 'holiday', label: '連假', type: 'checkbox', text: '連假（單一費率：每公里 0.9 元，沒有 20 公里免費）', showIf: { mode: ['car'] }, hint: '只有高公局公告的國定假日／連假當天才適用，前一天不算' },
       { key: 'parking_place', label: '停車場', type: 'text', showIf: { mode: ['car'] }, hint: '可先在活動或住房的「🅿️ 附近停車場」找好再填' },
       { key: 'status', label: '狀態', type: 'select', options: [['idea', '規劃中'], ['booked', '已訂'], ['paid', '已付款']], default: 'idea' },
       { key: 'booking_open_date', label: '開放訂票日', type: 'date', remind: true },

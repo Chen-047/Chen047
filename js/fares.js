@@ -81,11 +81,11 @@ const cachedFare = (r) => {
 
 // ---------- 開車 ETC：國道計程收費（小型車） ----------
 // 每日每車前 20 公里免費、20～200 公里每公里 1.2 元、超過 200 公里的部分每公里 0.9 元（75 折）
-// 連假若取消 20 公里免費，勾選「連假」就從第 0 公里開始計費
+// 連假（國定假日當天，依高公局公告）：單一費率＝全程 75 折每公里 0.9 元、取消 20 公里免費
 // 只計國道 1、3、3甲、5 號；國 2、4、6、8、10 號不收費
 export function tollFee(km, holiday = false) {
-  const free = holiday ? 0 : 20;
-  return Math.round(1.2 * Math.max(0, Math.min(km, 200) - free) + 0.9 * Math.max(0, km - 200));
+  if (holiday) return Math.round(0.9 * Math.max(0, km));
+  return Math.round(1.2 * Math.max(0, Math.min(km, 200) - 20) + 0.9 * Math.max(0, km - 200));
 }
 const place = (t) => String(t || '').trim();
 // 用開放地圖估算出發地 → 目的地走收費國道的公里數（Edge Function「route-km」）

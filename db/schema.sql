@@ -80,7 +80,7 @@ create table transports (
   parking_fee       numeric(10,0),   -- 開車：停車費
   etc_fee           numeric(10,0),   -- 開車：ETC 過路費
   freeway_km        numeric(6,1),    -- 開車：收費國道里程（留空＝自動估算，用於 ETC 試算）
-  holiday           boolean not null default false, -- 開車：連假（不扣每日 20 公里免費）
+  holiday           boolean not null default false, -- 開車：連假（單一費率每公里 0.9 元、沒有 20 公里免費）
   fuel_economy      numeric(4,1) check (fuel_economy > 0), -- 開車：這趟的油耗（公里／公升，留空＝用「我的車」）
   parking_place     text,            -- 開車：停車場
   status            text not null default 'idea' check (status in ('idea','booked','paid')),
