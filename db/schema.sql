@@ -43,7 +43,7 @@ create table attendances (
   updated_at    timestamptz not null default now()
 );
 
--- 美食清單 foods：見 db/007_foods.sql（2026-12-10 新增）
+-- 美食清單 foods：見 db/007_foods.sql（2026-12-10 新增）；kind_other 見 db/011_other_names.sql
 -- 我的車 vehicles（油耗、油品，給油錢試算）：見 db/010_fuel.sql（2026-12-11 新增）
 
 -- ========== 行前規劃：住房 ==========
@@ -73,6 +73,7 @@ create table transports (
   festival_id       uuid not null references festivals(id) on delete cascade,
   direction         text not null default 'go' check (direction in ('go','back','round')),
   mode              text not null default 'hsr' check (mode in ('hsr','train','metro','bus','flight','car','shuttle','other')),
+  mode_other        text,            -- 交通方式選「其他」時的自訂名稱
   depart_at         timestamp,
   from_place        text,
   to_place          text,
