@@ -101,7 +101,7 @@ export function etcInfo(r) {
   if (auto) km = cache[keyOf('route', place(r.from_place), place(r.to_place))]?.km;
   if (!(km >= 0) || km == null) return null;
   // 去回程：兩趟分開算（通常不同天，各有每日 20 公里免費）
-  return { price: tollFee(km, !!r.holiday) * trips(r), km: Math.round(km), auto };
+  return { price: tollFee(km, !!r.holiday) * trips(r), km: Math.round(km * 10) / 10, auto };
 }
 
 const needsFare = (r) => ['train', 'metro'].includes(r.mode) && !Number(r.price)
@@ -154,7 +154,7 @@ export function fuelInfo(r) {
   const date = fuel.effective ? `${Number(fuel.effective.slice(5, 7))}/${Number(fuel.effective.slice(8, 10))}` : '';
   return {
     price: Math.round((km * trips(r) / econ) * p),
-    est: `${Math.round(km)} 公里${trips(r) > 1 ? '×來回' : ''}÷${econ}km/L×${FUEL_LABEL[type]} ${p} 元${date ? `・${date} 牌價` : ''}`,
+    est: `${Math.round(km * 10) / 10} 公里${trips(r) > 1 ? '×來回' : ''}÷${econ}km/L×${FUEL_LABEL[type]} ${p} 元${date ? `・${date} 牌價` : ''}`,
   };
 }
 // 開車但沒辦法算油錢的原因（畫面上提示用）
