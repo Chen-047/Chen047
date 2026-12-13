@@ -6,7 +6,7 @@ import { openLodgingSearch } from './lodging-search.js';
 import { openTransitSearch } from './transit-search.js';
 import { costText, costDetail, prefetchFares, fuelMissing, loadVehicle, myVehicle, fuelPriceInfo, FUEL_LABEL, loadFuelPrice } from './fares.js';
 import { openFoodSearch, foodMapUrl } from './food-search.js';
-import { openOnboarding, onboardingSeen } from './onboarding.js';
+import { openOnboarding, onboardingSeen, tourActive } from './onboarding.js';
 import { initTheme } from './theme.js';
 import { auth } from './auth.js';
 
@@ -40,6 +40,7 @@ const routes = [
   [/^#\/records$/, viewRecords],
   [/^#\/plans$/, viewPlans],
   [/^#\/settings$/, viewSettings],
+  [/^#\/tour-demo$/, viewTourDemo],
 ];
 
 async function render() {
@@ -184,8 +185,13 @@ async function viewFestivalDetail(id) {
   // 台鐵／捷運票價、開車國道里程在背景查，查到後重畫這頁
   const here = location.hash;
   prefetchFares(mine(transports)).then((changed) => { if (changed && location.hash === here) render(); });
+  return detailHtml(f, { records: mine(records), lodgings: mine(lodgings), transports: mine(transports), foods: mine(foods), subs: mine(subs) });
+}
 
-  return `
+// 活動頁內容（新手導覽的範例頁也用這個）
+function detailHtml(f, { records, lodgings, transports, foods, subs }, banner = '') {
+  const id = f.id;
+  return `${banner}
     <p><a href="#/festivals">← 活動列表</a></p>
     <div class="head">
       <h1>${esc(f.name)} <span class="pill s-${esc(f.status)}">${esc(opt('festivals', 'status', f.status))}</span>${f.planning ? ' <span class="pill p-plan">📌 規劃中</span>' : ''}</h1>
@@ -204,15 +210,29 @@ async function viewFestivalDetail(id) {
         ${f.note ? `<dt>備註</dt><dd class="pre">${esc(f.note)}</dd>` : ''}
       </dl>
     </section>
-    ${section('小活動', 'sub_events', mine(subs).sort(byDate('start_at')), id, (r) => subEventRow(r, f))}
-    ${section('住房', 'lodgings', mine(lodgings).sort(byDate('check_in')), id, lodgingRow, `<button data-action="find-lodging" data-id="${esc(id)}">🔍 找住房</button>`)}
-    ${section('交通', 'transports', mine(transports).sort(byDate('depart_at')), id, transportRow, `<button data-action="find-transit" data-id="${esc(id)}">🚄 查時刻表</button>`)}
-    ${section('美食', 'foods', mine(foods), id, foodRow, `<button data-action="find-food" data-id="${esc(id)}">🍜 附近美食</button>`)}
-    ${section('參加紀錄', 'attendances', mine(records).sort(byDate('attended_date')), id, recordRow)}`;
+    ${section('小活動', 'sub_events', [...subs].sort(byDate('start_at')), id, (r) => subEventRow(r, f))}
+    ${section('住房', 'lodgings', [...lodgings].sort(byDate('check_in')), id, lodgingRow, `<button data-action="find-lodging" data-id="${esc(id)}">🔍 找住房</button>`)}
+    ${section('交通', 'transports', [...transports].sort(byDate('depart_at')), id, transportRow, `<button data-action="find-transit" data-id="${esc(id)}">🚄 查時刻表</button>`)}
+    ${section('美食', 'foods', foods, id, foodRow, `<button data-action="find-food" data-id="${esc(id)}">🍜 附近美食</button>`)}
+    ${section('參加紀錄', 'attendances', [...records].sort(byDate('attended_date')), id, recordRow)}`;
+}
+
+// 新手導覽用的範例活動頁：只在畫面上顯示，不會存進資料庫；導覽結束後進來就回活動列表
+function viewTourDemo() {
+  if (!tourActive()) { setTimeout(() => { location.hash = '#/festivals'; }); return ''; }
+  const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+  const f = { id: 'tour-demo', name: '範例：夏日音樂祭', category: 'music_fest', status: 'watching', planning: true, start_date: day(30), end_date: day(31), city: '台北市', venue: '臺北流行音樂中心', ticket_sale_date: day(7) };
+  return detailHtml(f, {
+    subs: [{ id: 'd1', festival_id: f.id, name: '見面會', kind: 'meet', start_at: `${day(30)}T19:30`, price: 300 }],
+    lodgings: [{ id: 'd2', festival_id: f.id, name: '範例旅店', status: 'booked', check_in: day(30), check_out: day(31), price: 3200, address: '台北市南港區' }],
+    transports: [{ id: 'd3', festival_id: f.id, direction: 'round', mode: 'hsr', status: 'idea', depart_at: `${day(30)}T09:00`, from_place: '台中', to_place: '南港' }],
+    foods: [{ id: 'd4', festival_id: f.id, name: '範例小吃', kind: 'snack', address: '台北市南港區', budget: 150 }],
+    records: [],
+  }, '<p class="notice">這是導覽用的範例畫面，不會存檔。</p>');
 }
 
 function section(title, table, rows, fid, rowFn, extra = '') {
-  return `<section class="card">
+  return `<section class="card" data-section="${table}">
     <div class="head"><h2>${title}</h2><span class="head-actions">${extra}<button data-new="${table}" data-festival="${esc(fid)}">＋ 新增${title}</button></span></div>
     ${rows.length ? `<ul class="rows">${rows.map((r) => `<li>${rowFn(r)}${rowActions(table, r.id)}</li>`).join('')}</ul>` : '<p class="muted">尚無資料</p>'}
   </section>`;
@@ -291,7 +311,7 @@ async function viewSettings() {
   const car = myVehicle();
   const fp = fuelPriceInfo();
   return `<h1>設定與備份</h1>
-    <section class="card">
+    <section class="card" data-tour="car">
       <h2>🚗 我的車</h2>
       ${car && Number(car.fuel_economy) > 0
         ? `<p><b>${esc(car.name)}</b>・平均油耗 <b>${esc(car.fuel_economy)}</b> 公里／公升・${esc(FUEL_LABEL[car.fuel_type] || car.fuel_type)}</p>`
@@ -488,15 +508,22 @@ document.addEventListener('change', async (e) => {
 
 // 新手導引：右上角按鈕、設定頁按鈕、第一次進站（看得到主畫面時）自動打開
 async function showOnboarding() {
-  const hasData = (await store.list('festivals').catch(() => [])).length > 0;
+  if (tourActive()) return;
+  const all = await store.list('festivals').catch(() => []);
+  // 拿來示範的活動：先選規劃中的，再選最近要到的，否則最新的一筆；沒有活動就用範例頁
+  const t = today();
+  const pick = all.find((f) => f.planning)
+    || [...all].filter((f) => (f.start_date || '') >= t).sort(byDate('start_date'))[0]
+    || [...all].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
   openOnboarding({
-    hasData,
+    hasData: all.length > 0,
+    detailHash: pick ? `#/festivals/${pick.id}` : '#/tour-demo',
     onNewFestival: () => { location.hash = '#/festivals'; openForm('festivals', null); },
   });
 }
 document.getElementById('help-btn').addEventListener('click', showOnboarding);
 function maybeOnboarding() {
-  if (onboardingSeen() || document.body.classList.contains('logged-out') || document.querySelector('dialog[open]')) return;
+  if (onboardingSeen() || tourActive() || document.body.classList.contains('logged-out') || document.querySelector('dialog[open]')) return;
   showOnboarding();
 }
 

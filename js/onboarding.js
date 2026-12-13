@@ -1,101 +1,215 @@
-// 新手導引：第一次進站自動顯示，之後可從右上角「❔ 使用說明」或設定頁重看
+// 新手導覽（聚焦式）：畫面變暗、只亮出要介紹的地方，旁邊放說明卡，實際帶著走過各頁
+// 第一次進站自動開始；之後可從右上角「❔ 使用說明」或設定頁重看。隨時可以按「略過」
 // 只記在這個瀏覽器（localStorage），換裝置或清除瀏覽資料會再出現一次
 const SEEN_KEY = 'pmp001:onboarded';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
+// route：導覽到這步時切到哪一頁（'detail' ＝ 拿來示範的活動頁）；target：要亮出來的元素
 const STEPS = [
   {
-    icon: '<img src="icons/icon-192.png" alt="" width="72" height="72">', title: '歡迎來到人生紀錄',
-    text: '把想去的活動、行前規劃和參加回憶記在同一個地方。音樂祭、演唱會、展覽、旅行、朋友聚會都可以。',
-    points: ['手機、電腦都能用，資料會自動同步', '接下來用 1 分鐘帶你看一遍，隨時可以按「略過」'],
+    icon: '<img src="icons/icon-192.png" alt="" width="64" height="64">', title: '歡迎來到人生紀錄',
+    text: '把想去的活動、行前規劃和參加回憶記在同一個地方。接下來帶你實際走一遍，隨時可以按「略過」。',
   },
   {
-    icon: '🎪', title: '第一步：新增活動', page: '#/festivals', pageName: '活動',
-    text: '到「活動」按「＋ 新增」，填名稱、日期、城市與場地。',
-    points: ['活動類型可選音樂祭、演唱會等；選「其他」可以自己取名', '填「售票日」會出現在總覽的「即將到來的關鍵日期」', '在活動頁按「📌 標記待規劃」，就會放進「行前規劃」'],
+    route: '#/festivals', target: 'header nav a[href="#/festivals"]', title: '活動',
+    text: '所有活動都在這裡，可以依類型篩選。音樂祭、演唱會、展覽、旅行、朋友聚會都能記。',
   },
   {
-    icon: '🎟️', title: '主活動裡的小活動',
-    text: '一個活動裡常會衍伸出小活動，打開活動頁最上面就是「小活動」。',
-    points: ['例如加場演出、見面會、慶功宴、逛市集、順遊景點、手作課', '類型有表演、見面、聚餐、購物、參觀、體驗，選「其他」可以自己填', '地點留空就當作在主活動場地，旁邊有 🗺️ 地圖', '填了每人費用，匯出行程時會自動列入分攤'],
+    route: '#/festivals', target: '[data-new="festivals"]', title: '新增活動',
+    text: '按這裡新增活動，填名稱、日期、城市與場地。選「其他」類型可以自己取名；填了售票日，總覽會提醒你。',
   },
   {
-    icon: '🏨', title: '安排住房與交通', page: '#/plans', pageName: '行前規劃',
-    text: '活動頁往下是住房、交通、美食三區。',
-    points: ['🔍 找住房：輸入預算、人數、房型，一鍵打開各訂房網站', '🚄 查時刻表：高鐵／台鐵時刻與路線，記下這班就能存成交通', '開車會附 Google 地圖路線與 🅿️ 附近停車場', '🍜 附近美食：搜尋場地或住房附近的餐廳，喜歡就記下來', '類型選「其他」時，可以自己填名稱（例如 機車、夜市）'],
-    note: '這裡只提供連結與參考資訊，不會處理任何訂房、訂票付款。',
+    route: 'detail', target: '[data-action="toggle-planning"]', title: '標記待規劃',
+    text: '打開一個活動，按這裡就會放進「行前規劃」，要準備的活動集中在一起。',
   },
   {
-    icon: '💰', title: '費用自動試算', page: '#/settings', pageName: '設定 → 我的車',
-    text: '交通沒填費用時，網站會先幫你估一個數字，標示「約 $X（試算）」。',
-    points: ['🚄 高鐵標準車廂、台鐵自強號、捷運單程票', '🚗 開車：依出發地到目的地的里程，自動算油錢和 ETC', '⛽ 油錢要先到「設定 → 我的車」填一次油耗，油價自動用中油最新牌價', '國定假日開車記得勾「連假」，ETC 改用單一費率（每公里 0.9 元、沒有 20 公里免費）', '方向選「去回程」會自動算來回兩趟', '你自己填的金額一律不會被覆蓋'],
+    route: 'detail', target: '[data-section="sub_events"]', title: '小活動',
+    text: '主活動裡衍伸的演出、見面會、聚餐、順遊景點都記在這。地點留空就是主活動場地，費用會列入匯出分攤。',
   },
   {
-    icon: '📤', title: '匯出行程、和朋友分攤',
-    text: '在活動頁按「📤 匯出行程」，輸入同行人數，就能算出每人要付多少。',
-    points: ['住房、交通、小活動、餐費都會自動列進費用', '每筆費用可選「大家平分」或「每人各付」', '可存成圖片傳給朋友，或印成 PDF'],
+    route: 'detail', target: '[data-section="lodgings"]', title: '住房',
+    text: '按「🔍 找住房」輸入預算、人數、房型，一鍵打開各訂房網站；住房旁邊還有 🅿️ 附近停車場、🍜 附近美食。只提供連結，不處理付款。',
   },
   {
-    icon: '⭐', title: '參加完記得留下回憶', page: '#/records', pageName: '參加紀錄',
-    text: '在活動頁新增「參加紀錄」，寫下評分、看了哪些演出和心得。',
-    points: ['「設定」可以匯出備份；右上角可切換深色模式', '想再看一次這份說明，按右上角「❔」'],
+    route: 'detail', target: '[data-section="transports"]', title: '交通',
+    text: '「🚄 查時刻表」查高鐵／台鐵班次，記下就存成交通。沒填費用會自動試算票價；開車會算油錢和 ETC，選「去回程」自動算兩趟。',
+  },
+  {
+    route: 'detail', target: '[data-section="foods"]', title: '美食',
+    text: '「🍜 附近美食」搜尋場地或住房附近的店，喜歡就記下來；填了每人預算會列入匯出。',
+  },
+  {
+    route: 'detail', target: '[data-action="export-trip"]', title: '匯出行程、分攤費用',
+    text: '輸入同行人數，住房、交通、小活動、餐費會自動算出每人要付多少，可存成圖片傳給朋友或印成 PDF。',
+  },
+  {
+    route: 'detail', target: '[data-section="attendances"]', title: '參加紀錄',
+    text: '參加完寫下評分、看了哪些演出和心得，「參加紀錄」頁會幫你整理成回憶。',
+  },
+  {
+    route: '#/settings', target: '[data-tour="car"]', title: '我的車',
+    text: '開車的話先在這裡填一次油耗，油錢會用中油最新牌價自動試算。國定假日記得在交通勾「連假」。',
+  },
+  {
+    route: '#/settings', target: '#help-btn', title: '想再看一次？',
+    text: '隨時按這裡重看導覽。設定頁可以匯出備份，右上角可以切換深色模式。',
   },
 ];
 
+let active = false;
+export const tourActive = () => active;
 export const onboardingSeen = () => localStorage.getItem(SEEN_KEY) === '1';
 
-// opts.hasData：已經有活動時，最後一步不顯示「新增第一個活動」
-// opts.onNewFestival：按「＋ 新增第一個活動」時呼叫
-export function openOnboarding({ hasData = false, onNewFestival } = {}) {
-  let $d = document.getElementById('onboarding-dialog');
-  if (!$d) {
-    $d = Object.assign(document.createElement('dialog'), { id: 'onboarding-dialog', className: 'onboarding' });
-    document.body.append($d);
+// 等頁面畫好、目標出現（換頁是非同步的）
+async function waitFor(sel, ms = 4000) {
+  const end = Date.now() + ms;
+  for (;;) {
+    const el = document.querySelector(sel);
+    if (el) return el;
+    if (Date.now() > end) return null;
+    await sleep(60);
   }
-  if ($d.open) return;
+}
+
+// opts.hasData：已經有活動時，最後一步不顯示「新增第一個活動」
+// opts.detailHash：拿來示範的活動頁（沒有活動時用不存檔的範例頁 #/tour-demo）
+// opts.onNewFestival：按「＋ 新增第一個活動」時呼叫
+export function openOnboarding({ hasData = false, detailHash = '#/tour-demo', onNewFestival } = {}) {
+  if (active) return;
+  active = true;
+  const startHash = location.hash || '#/';
+  const steps = STEPS.map((s) => ({ ...s, route: s.route === 'detail' ? detailHash : s.route }));
+  const $t = Object.assign(document.createElement('div'), { id: 'tour', className: 'tour' });
+  $t.setAttribute('role', 'dialog');
+  $t.setAttribute('aria-modal', 'true');
+  $t.innerHTML = '<div class="tour-hole"></div><div class="tour-card" aria-live="polite"></div>';
+  document.body.append($t);
+  document.body.classList.add('touring');
+  const $hole = $t.querySelector('.tour-hole');
+  const $card = $t.querySelector('.tour-card');
   let i = 0;
+  let token = 0;
+  let target = null;
+
   const draw = () => {
-    const s = STEPS[i];
-    const last = i === STEPS.length - 1;
-    $d.innerHTML = `
-      <div class="ob-wrap">
-        <div class="ob-top"><span class="muted">${i + 1} / ${STEPS.length}</span><button type="button" class="small" data-ob="skip">略過</button></div>
-        <div class="ob-body">
-        <div class="ob-icon" aria-hidden="true">${s.icon}</div>
-        <h2>${esc(s.title)}</h2>
-        <p>${esc(s.text)}</p>
-        <ul>${s.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>
-        ${s.note ? `<p class="muted small-note">${esc(s.note)}</p>` : ''}
-        ${s.page ? `<p><button type="button" class="link-btn" data-ob="go" data-page="${esc(s.page)}">👉 前往「${esc(s.pageName)}」看看</button></p>` : ''}
-        </div>
-        <div class="ob-dots">${STEPS.map((_, k) => `<button type="button" class="ob-dot ${k === i ? 'on' : ''}" data-ob="dot" data-k="${k}" aria-label="第 ${k + 1} 步"></button>`).join('')}</div>
-        <div class="ob-nav">
-          <button type="button" data-ob="prev" ${i === 0 ? 'disabled' : ''}>上一步</button>
-          ${last
-            ? `${!hasData && onNewFestival ? '<button type="button" data-ob="new">＋ 新增第一個活動</button>' : ''}<button type="button" class="primary" data-ob="done">開始使用</button>`
-            : '<button type="button" class="primary" data-ob="next">下一步</button>'}
-        </div>
+    const s = steps[i];
+    const last = i === steps.length - 1;
+    $card.innerHTML = `
+      <div class="tour-arrow"></div>
+      ${s.icon ? `<div class="tour-icon">${s.icon}</div>` : ''}
+      <h3>${esc(s.title)}</h3>
+      <p>${esc(s.text)}</p>
+      <div class="tour-foot">
+        <span class="tour-count">${i + 1} / ${steps.length}</span>
+        ${last ? '' : '<button type="button" class="tour-skip" data-t="skip">略過</button>'}
+        ${i > 0 ? '<button type="button" data-t="prev">上一步</button>' : ''}
+        ${last
+          ? `${!hasData && onNewFestival ? '<button type="button" data-t="new">＋ 新增第一個活動</button>' : ''}<button type="button" class="primary" data-t="done">開始使用</button>`
+          : '<button type="button" class="primary" data-t="next">下一步</button>'}
       </div>`;
-    // 重畫後焦點放在主要按鈕，Enter 下一步、方向鍵切換都能用
-    $d.querySelector('[data-ob=next], [data-ob=done]')?.focus();
+    $card.querySelector('[data-t=next], [data-t=done]')?.focus({ preventScroll: true });
   };
-  const finish = () => { localStorage.setItem(SEEN_KEY, '1'); if ($d.open) $d.close(); };
-  $d.onclick = (e) => {
-    const b = e.target.closest('[data-ob]');
-    if (!b) return;
-    const a = b.dataset.ob;
-    if (a === 'next') { i = Math.min(i + 1, STEPS.length - 1); draw(); }
-    if (a === 'prev') { i = Math.max(i - 1, 0); draw(); }
-    if (a === 'dot') { i = Number(b.dataset.k); draw(); }
+
+  // 依目標位置擺放亮框與說明卡（換頁、捲動、視窗大小改變、頁面重畫都會重算）
+  const place = () => {
+    const s = steps[i];
+    if (s.target && !target?.isConnected) target = document.querySelector(s.target);
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const cw = $card.offsetWidth;
+    const ch = $card.offsetHeight;
+    if (!s.target || !target) {
+      // 沒有目標：整個畫面變暗，說明卡放中間
+      Object.assign($hole.style, { left: `${vw / 2}px`, top: `${vh / 2}px`, width: '0px', height: '0px' });
+      $hole.classList.add('none');
+      $card.className = 'tour-card center';
+      Object.assign($card.style, { left: `${(vw - cw) / 2}px`, top: `${Math.max(12, (vh - ch) / 2)}px` });
+      return;
+    }
+    $hole.classList.remove('none');
+    // 很高的區塊只亮出標題列，說明卡才不會蓋住
+    let el = target;
+    if (el.getBoundingClientRect().height > vh * 0.45) el = el.querySelector('.head') || el;
+    const r = el.getBoundingClientRect();
+    const pad = 6;
+    const box = { left: r.left - pad, top: r.top - pad, width: r.width + pad * 2, height: r.height + pad * 2 };
+    Object.assign($hole.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` });
+    const gap = 14;
+    const below = box.top + box.height + gap;
+    const above = box.top - gap - ch;
+    let top;
+    let side;
+    if (below + ch <= vh - 12) { top = below; side = 'below'; }
+    else if (above >= 12) { top = above; side = 'above'; }
+    else { top = Math.max(12, vh - ch - 12); side = 'over'; }
+    const left = Math.min(Math.max(12, r.left + r.width / 2 - cw / 2), vw - cw - 12);
+    $card.className = `tour-card ${side}`;
+    Object.assign($card.style, { left: `${left}px`, top: `${top}px` });
+    const $arrow = $card.querySelector('.tour-arrow');
+    if ($arrow) $arrow.style.left = `${Math.min(Math.max(16, r.left + r.width / 2 - left - 7), cw - 30)}px`;
+  };
+
+  const show = async (k) => {
+    i = k;
+    const mine = ++token;
+    const s = steps[i];
+    target = null;
+    draw();
+    place();
+    if (s.route && location.hash !== s.route) location.hash = s.route;
+    if (s.target) {
+      const el = await waitFor(s.target);
+      if (mine !== token) return;
+      target = el;
+      if (el) {
+        // 置中後說明卡放得下（上或下）就置中；放不下就把區塊貼齊頁首下方，讓說明卡接在下面
+        const vh = window.innerHeight;
+        const r = el.getBoundingClientRect();
+        const h = Math.min(r.height, vh * 0.45);
+        const ch = $card.offsetHeight + 30;
+        const headH = document.querySelector('header')?.getBoundingClientRect().bottom || 0;
+        const fitsCentered = vh / 2 + h / 2 + ch <= vh || vh / 2 - h / 2 - ch >= headH;
+        if (fitsCentered) el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
+        else window.scrollTo({ top: Math.max(0, window.scrollY + r.top - headH - 16), behavior: 'smooth' });
+        await sleep(350);
+        if (mine !== token) return;
+      }
+    }
+    place();
+  };
+
+  const onMove = () => requestAnimationFrame(place);
+  const tick = setInterval(place, 400); // 頁面在背景重畫（例如票價查好）時跟著更新
+  const onKey = (e) => {
+    if (e.key === 'ArrowRight' && i < steps.length - 1) { e.preventDefault(); show(i + 1); }
+    if (e.key === 'ArrowLeft' && i > 0) { e.preventDefault(); show(i - 1); }
+    if (e.key === 'Escape') finish();
+  };
+  const finish = (after) => {
+    token += 1;
+    active = false;
+    localStorage.setItem(SEEN_KEY, '1');
+    clearInterval(tick);
+    window.removeEventListener('resize', onMove);
+    window.removeEventListener('scroll', onMove, true);
+    document.removeEventListener('keydown', onKey, true);
+    $t.remove();
+    document.body.classList.remove('touring');
+    if (after) { after(); return; }
+    // 回到開始導覽前的頁面（範例頁不留）
+    const back = startHash === '#/tour-demo' ? '#/' : startHash;
+    if (location.hash !== back) location.hash = back;
+  };
+  $t.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-t]')?.dataset.t;
+    if (a === 'next') show(Math.min(i + 1, steps.length - 1));
+    if (a === 'prev') show(Math.max(i - 1, 0));
     if (a === 'skip' || a === 'done') finish();
-    if (a === 'go') { finish(); location.hash = b.dataset.page; }
-    if (a === 'new') { finish(); onNewFestival(); }
-  };
-  $d.onclose = () => localStorage.setItem(SEEN_KEY, '1'); // 按 Esc 關閉也算看過
-  $d.onkeydown = (e) => {
-    if (e.key === 'ArrowRight' && i < STEPS.length - 1) { i += 1; draw(); }
-    if (e.key === 'ArrowLeft' && i > 0) { i -= 1; draw(); }
-  };
-  draw();
-  $d.showModal();
+    if (a === 'new') finish(onNewFestival);
+  });
+  window.addEventListener('resize', onMove);
+  window.addEventListener('scroll', onMove, true);
+  document.addEventListener('keydown', onKey, true);
+  show(0);
 }
