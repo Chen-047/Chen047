@@ -51,7 +51,7 @@ const saveCache = () => localStorage.setItem(CACHE_KEY, JSON.stringify(cache));
 export const railStationOf = (text) => norm(String(text || '').trim())
   .replace(/[（(](台鐵|捷運)[）)]$/, '').replace(/^(台鐵|捷運)/, '').replace(/(火車站|站)$/, '') || null;
 const keyOf = (mode, a, b) => `${mode}:${a}>${b}`;
-const fresh = (c) => c && Date.now() - c.t < ((c.ok ?? !!c.price) ? TTL : MISS_TTL);
+const fresh = (c) => c && Date.now() - c.t < (c.ttl ?? ((c.ok ?? !!c.price) ? TTL : MISS_TTL));
 
 // 呼叫 Supabase Edge Function；結果（含查不到）存進快取，暫時性錯誤不存、下次再查
 async function callFn(name, params, k, pick) {
@@ -88,10 +88,85 @@ export function tollFee(km, holiday = false) {
   return Math.round(1.2 * Math.max(0, Math.min(km, 200) - 20) + 0.9 * Math.max(0, km - 200));
 }
 const place = (t) => String(t || '').trim();
-// 用開放地圖估算出發地 → 目的地走收費國道的公里數（Edge Function「route-km」）
-export async function fetchRouteKm(from, to) {
-  if (!place(from) || !place(to)) return null;
-  return callFn('route-km', { from: place(from), to: place(to) }, keyOf('route', place(from), place(to)), (j) => ({ km: j.freeway_km, total: j.total_km }));
+
+// 瀏覽器直接查 OpenStreetMap（Nominatim）：補 TDX 查不到的店名、地標，以及 TDX 額度用完的時候
+// Nominatim 不接受雲端主機呼叫，只能從使用者的瀏覽器查；規定每秒最多 1 次。回傳 null＝查不到、undefined＝連不上
+let lastOsm = 0;
+async function osmGeocode(q) {
+  const wait = lastOsm + 1100 - Date.now();
+  if (wait > 0) await new Promise((ok) => setTimeout(ok, wait));
+  lastOsm = Date.now();
+  try {
+    const u = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=tw&accept-language=zh-TW&q=${encodeURIComponent(q)}`;
+    const r = await fetch(u);
+    if (!r.ok) return undefined;
+    const x = (await r.json())[0];
+    return x ? `@${Number(x.lat).toFixed(6)},${Number(x.lon).toFixed(6)}` : null;
+  } catch { return undefined; }
+}
+async function routeCall(from, to, near) {
+  try {
+    const u = new URL(`${CONFIG.supabase.url}/functions/v1/route-km`);
+    u.search = new URLSearchParams({ from, to, ...(near ? { near } : {}) });
+    return await (await fetch(u)).json();
+  } catch { return null; }
+}
+
+// 用開放地圖估算出發地 → 目的地的總里程與收費國道里程（Edge Function「route-km」）
+// near：活動所在縣市。目的地只寫店名（例如「秘境野生動物醫院」）時，先在瀏覽器查 OpenStreetMap，
+// 查不到再加上縣市查；都查不到就用縣市估算，並記下說明（note）顯示在畫面上
+export async function fetchRouteKm(from, to, near = '') {
+  from = place(from); to = place(to); near = place(near);
+  if (!from || !to) return null;
+  const k = keyOf('route', from, to);
+  if (fresh(cache[k])) return null; // 查過了（成功或找不到都算），畫面不用重畫
+  if (!CONFIG.supabase?.url) return null;
+  let j = await routeCall(from, to, near);
+  if (!j) return null;
+  const busy = !j.ok && j.temporary;
+  const missing = !j.ok && /找不到地點/.test(j.error || '') ? (j.error.includes(`「${to}」`) ? 'to' : 'from') : null;
+  // 有哪一端沒找到確切位置，就在瀏覽器查座標再算一次
+  const redo = { from: busy || missing === 'from' || !!j.approx?.from, to: busy || missing === 'to' || !!j.approx?.to };
+  if (redo.from || redo.to) {
+    const pt = { from, to };
+    const notes = [];
+    for (const side of ['from', 'to']) {
+      if (!redo[side]) continue;
+      const q = side === 'from' ? from : to;
+      let c = await osmGeocode(q);
+      if (!c && side === 'to' && near && !q.includes(near)) c = await osmGeocode(`${near} ${q}`);
+      if (!c && busy) { // TDX 不能用時，退一步用縣市估算
+        const area = side === 'to' && near ? near : q.replace(/(市|縣).*$/, '$1');
+        if (area && area !== q) { c = await osmGeocode(area); if (c) notes.push(`找不到「${q}」，以「${area}」估算`); }
+      }
+      if (c) pt[side] = c;
+    }
+    if (pt.from !== from || pt.to !== to) {
+      const j2 = await routeCall(pt.from, pt.to, near);
+      if (j2?.ok) {
+        // 原本就是用縣市估的那一端，瀏覽器也沒查到時，保留原本的說明
+        const keep = (j.note || '').split('；').filter((n) => (j.approx?.from && pt.from === from && n.includes(`「${from}」`)) || (j.approx?.to && pt.to === to && n.includes(`「${to}」`)));
+        const note = [...keep, ...notes].join('；');
+        // 用縣市估算、而且當時 TDX 忙碌：隔天再重查一次，說不定就查得到確切位置
+        j = { ...j2, note: note || undefined, retry: (busy && note) || undefined };
+      }
+    }
+  }
+  if (!j.ok && (j.temporary || /頻繁|TDX|forbidden|失敗/.test(j.error || ''))) return null; // 暫時性錯誤不存，下次再查
+  cache = loadCache();
+  cache[k] = j.ok
+    ? { ok: true, km: j.freeway_km, total: j.total_km, ...(j.note ? { note: j.note } : {}), ...(j.retry ? { ttl: MISS_TTL } : {}), t: Date.now() }
+    : { ok: false, error: j.error, t: Date.now() };
+  saveCache();
+  return cache[k]; // 找不到地點也回傳，讓畫面顯示提示
+}
+// 這筆開車的地點查詢結果：{ note }（用縣市估算時的說明）或 { error }（找不到地點）
+export function routeNote(r) {
+  if (!usesRoute(r)) return null;
+  const c = cache[keyOf('route', place(r.from_place), place(r.to_place))];
+  if (!c) return null;
+  if (c.ok) return c.note ? { note: c.note } : null;
+  return { error: c.error };
 }
 // ETC 試算：沒填 ETC 時才算；有填「國道里程」用填的，否則用自動估算的里程
 export function etcInfo(r) {
@@ -106,9 +181,11 @@ export function etcInfo(r) {
 
 const needsFare = (r) => ['train', 'metro'].includes(r.mode) && !Number(r.price)
   && !fresh(cache[keyOf(r.mode, railStationOf(r.from_place), railStationOf(r.to_place))]);
-const needsRoute = (r) => r.mode === 'car'
+// 開車且油錢或 ETC 需要自動試算（要用到路線里程）
+const usesRoute = (r) => r.mode === 'car'
   && ((!(Number(r.etc_fee) > 0) && !(Number(r.freeway_km) > 0)) || !(Number(r.price) > 0))
-  && place(r.from_place) && place(r.to_place) && !fresh(cache[keyOf('route', place(r.from_place), place(r.to_place))]);
+  && place(r.from_place) && place(r.to_place);
+const needsRoute = (r) => usesRoute(r) && !fresh(cache[keyOf('route', place(r.from_place), place(r.to_place))]);
 
 // ---------- 開車油錢：總里程 ÷ 油耗 × 油價 ----------
 // 油價：中油最新公告牌價（Edge Function「fuel-price」），瀏覽器存 6 小時；活動當天的油價還不知道，用試算當下的牌價
@@ -161,7 +238,7 @@ export function fuelInfo(r) {
 export const fuelMissing = (r) => (vehicleLoaded && r.mode === 'car' && !(Number(r.price) > 0) && !(Number(r.fuel_economy) > 0) && !(Number(vehicle?.fuel_economy) > 0));
 
 // 先查好沒填費用的台鐵／捷運票價、開車的國道里程；有新結果回傳 true（畫面需要重畫）
-export async function prefetchFares(records) {
+export async function prefetchFares(records, near = '') {
   let changed = false;
   if (records.some((r) => r.mode === 'car')) {
     if (await loadVehicle()) changed = true;
@@ -169,7 +246,7 @@ export async function prefetchFares(records) {
   }
   for (const r of records) {
     if (needsFare(r) && await fetchFare(r.mode, railStationOf(r.from_place), railStationOf(r.to_place))) changed = true;
-    if (needsRoute(r) && await fetchRouteKm(r.from_place, r.to_place)) changed = true;
+    if (needsRoute(r) && await fetchRouteKm(r.from_place, r.to_place, near)) changed = true;
   }
   return changed;
 }
