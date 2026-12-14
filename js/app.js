@@ -1,6 +1,6 @@
 // 主程式：hash 路由 + 各頁面 + 共用表單
 import { store } from './store.js';
-import { TABLES, optionLabel, typeLabel, parkingUrl, driveUrl } from './schema.js';
+import { TABLES, optionLabel, typeLabel, parkingUrl, driveUrl, parkingList, parkingText } from './schema.js';
 import { openExport } from './export.js';
 import { openLodgingSearch } from './lodging-search.js';
 import { openTransitSearch } from './transit-search.js';
@@ -256,14 +256,16 @@ const transportRow = (r) => `<div><b>${esc(opt('transports', 'direction', r.dire
   ${['hsr', 'train'].includes(r.mode) ? `<button class="small" data-action="find-transit" data-id="${esc(r.festival_id)}" data-record="${esc(r.id)}">🔍 查時刻</button>` : ''}
   <div class="muted">${esc(fmtDate(r.depart_at))}・${esc(r.from_place || '?')} → ${esc(r.to_place || '?')}${costText(r) ? `・<span ${costDetail(r) ? `title="${esc(costDetail(r))}"` : ''}>${esc(costText(r))}</span>` : ''} ${link(r.booking_url, '訂票頁')}</div>
   ${fuelMissing(r) ? '<div class="muted">⛽ 到 <a href="#/settings">設定 → 我的車</a> 填油耗，就能自動試算油錢</div>' : ''}
-  ${r.mode === 'car' && r.parking_place ? `<div class="muted">🅿️ 停車：${esc(r.parking_place)}</div>` : ''}
+  ${r.mode === 'car' && parkingText(r.parking_place) ? `<div class="muted">🅿️ 停車：${esc(parkingText(r.parking_place))}</div>` : ''}
   ${r.mode === 'car' ? driveLinks(r) : ''}</div>`;
-// 開車：Google 地圖路線連結（有填停車場時，另外給一條直接開到停車場的路線）
+// 開車：Google 地圖路線連結（有填停車場時，每個停車場各給一條直接開過去的路線；多個時標首選／備案）
 const driveLinks = (r) => {
-  const from = String(r.from_place || '').trim(), to = String(r.to_place || '').trim(), park = String(r.parking_place || '').trim();
+  const from = String(r.from_place || '').trim(), to = String(r.to_place || '').trim();
+  const parks = parkingList(r.parking_place);
+  const parkLabel = (p, k) => (parks.length === 1 ? '🅿️ 直接開到停車場' : `🅿️ ${k === 0 ? '首選' : '備案'}：${p}`);
   const links = [
     to ? `<a href="${esc(driveUrl(from, to))}" target="_blank" rel="noopener">🗺️ Google 地圖路線${from ? '' : '（從目前位置）'}</a>` : '',
-    park ? `<a href="${esc(driveUrl(from, park))}" target="_blank" rel="noopener">🅿️ 直接開到停車場</a>` : '',
+    ...parks.map((p, k) => `<a href="${esc(driveUrl(from, p))}" target="_blank" rel="noopener">${esc(parkLabel(p, k))}</a>`),
   ].filter(Boolean);
   return links.length ? `<div class="drive-links">${links.join('')}</div>` : '';
 };
