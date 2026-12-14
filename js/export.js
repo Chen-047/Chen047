@@ -1,6 +1,6 @@
 // 匯出行程：彙整一場活動的住房、交通與費用分攤，輸出成圖片或 PDF
 import { store } from './store.js';
-import { TABLES, optionLabel, typeLabel } from './schema.js';
+import { TABLES, optionLabel, typeLabel, parkingText } from './schema.js';
 import { costParts, costText, prefetchFares } from './fares.js';
 
 const $dialog = document.getElementById('export-dialog');
@@ -138,7 +138,7 @@ function card(f, lodgings, transports, state, subs) {
     ${transports.length ? transports.map((r) => `<div class="ec-item">
       <b>${esc(opt('transports', 'direction', r.direction))}・${esc(typeLabel('transports', 'mode', r))}</b>（${esc(opt('transports', 'status', r.status))}）
       <div>${esc(fmtDT(r.depart_at) || '時間未定')}　${esc(r.from_place || '?')} → ${esc(r.to_place || '?')}　${esc(costText(r, money))}</div>
-      ${r.mode === 'car' && r.parking_place ? `<div class="ec-sub">🅿️ 停車：${esc(r.parking_place)}</div>` : ''}
+      ${r.mode === 'car' && parkingText(r.parking_place) ? `<div class="ec-sub">🅿️ 停車：${esc(parkingText(r.parking_place))}</div>` : ''}
     </div>`).join('') : '<p class="ec-sub">尚未規劃</p>'}
     <h2>💰 費用分攤</h2>
     ${c.rows.length ? `<table>

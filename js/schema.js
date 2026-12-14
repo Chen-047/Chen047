@@ -101,12 +101,12 @@ export const TABLES = {
       { key: 'from_place', label: '出發地', type: 'text', hint: '高鐵／台鐵／捷運填站名（例如 台北、市政府），沒填費用時會自動試算票價' },
       { key: 'to_place', label: '目的地', type: 'text' },
       { key: 'price', label: '費用', type: 'number', hint: '每人票價（去回程請填來回合計）；開車請填油錢。留空時高鐵／台鐵／捷運票價、開車油錢會自動試算' },
-      { key: 'parking_fee', label: '停車費', type: 'number', showIf: { mode: ['car'] } },
+      { key: 'parking_fee', label: '停車費', type: 'number', showIf: { mode: ['car'] }, hint: '有填多個停車場時，填首選那個的停車費（分攤只算一次）' },
       { key: 'etc_fee', label: 'ETC 過路費', type: 'number', showIf: { mode: ['car'] }, hint: '留空會依國道里程自動試算（小型車）' },
       { key: 'freeway_km', label: '收費國道里程（公里）', type: 'number', step: '0.1', min: 0, showIf: { mode: ['car'] }, hint: '留空會用出發地／目的地自動估算；估得不準可自己填' },
       { key: 'fuel_economy', label: '這趟的油耗（公里／公升）', type: 'number', step: '0.1', min: 0.1, showIf: { mode: ['car'] }, hint: '留空會用「設定 → 我的車」的油耗；借別人的車時再填' },
       { key: 'holiday', label: '連假', type: 'checkbox', text: '連假（單一費率：每公里 0.9 元，沒有 20 公里免費）', showIf: { mode: ['car'] }, hint: '只有高公局公告的國定假日／連假當天才適用，前一天不算' },
-      { key: 'parking_place', label: '停車場', type: 'text', showIf: { mode: ['car'] }, hint: '可先在活動或住房的「🅿️ 附近停車場」找好再填' },
+      { key: 'parking_place', label: '停車場', type: 'textarea', showIf: { mode: ['car'] }, hint: '怕沒位子可以填多個，一行一個（或用「、」分開）：第一個是首選，其他是備案。可先在活動或住房的「🅿️ 附近停車場」找好再填' },
       { key: 'status', label: '狀態', type: 'select', options: [['idea', '規劃中'], ['booked', '已訂'], ['paid', '已付款']], default: 'idea' },
       { key: 'booking_open_date', label: '開放訂票日', type: 'date', remind: true },
       { key: 'booking_url', label: '訂票連結', type: 'url' },
@@ -133,6 +133,12 @@ export const driveUrl = (from, to) => {
   return u.href;
 };
 
+// 停車場可以填多個（換行、「、」或分號分開）：第一個是首選，其他是備案
+export const parkingList = (text) => String(text || '').split(/[\n、；;]+/).map((x) => x.trim()).filter(Boolean);
+export const parkingText = (text) => {
+  const [first, ...rest] = parkingList(text);
+  return first ? `${first}${rest.length ? `（備案：${rest.join('、')}）` : ''}` : '';
+};
 // Google 地圖搜尋附近停車場（免費、免金鑰，可看即時資訊與導航）
 export const parkingUrl = (place) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${place} 附近停車場`)}`;
 
