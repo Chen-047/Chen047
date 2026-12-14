@@ -99,7 +99,7 @@ export const TABLES = {
       { key: 'mode_other', label: '自訂交通方式', type: 'text', showIf: { mode: ['other'] }, hint: '選「其他」時可自己填，例如 機車、計程車、渡輪' },
       { key: 'depart_at', label: '出發時間', type: 'datetime-local' },
       { key: 'from_place', label: '出發地', type: 'text', hint: '高鐵／台鐵／捷運填站名（例如 台北、市政府），沒填費用時會自動試算票價' },
-      { key: 'to_place', label: '目的地', type: 'text', hint: '開車可以只填店名或地標，查不到時會用活動的城市估算里程' },
+      { key: 'to_place', label: '目的地', type: 'text', hint: '高鐵／台鐵／捷運填站名或城市即可；開車可以填到達的店名、地標或地址，查不到時會用活動的城市估算里程' },
       { key: 'price', label: '費用', type: 'number', hint: '每人票價（去回程請填來回合計）；開車請填油錢。留空時高鐵／台鐵／捷運票價、開車油錢會自動試算' },
       { key: 'parking_fee', label: '停車費', type: 'number', showIf: { mode: ['car'] }, hint: '有填多個停車場時，填首選那個的停車費（分攤只算一次）' },
       { key: 'etc_fee', label: 'ETC 過路費', type: 'number', showIf: { mode: ['car'] }, hint: '留空會依國道里程自動試算（小型車）' },
