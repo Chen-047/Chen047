@@ -1,0 +1,2398 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>個人工作日誌工作台 v4.7（Google Sheet 同步版）</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft JhengHei", Roboto, sans-serif; background: #f8fafc; }
+    .chip { transition: all 0.15s ease; user-select: none; }
+    .chip:active { transform: scale(0.96); }
+    .tab-active { border-bottom: 3px solid #2563eb; color: #1d4ed8; font-weight: 700; }
+    .highlight-card { border: 2px solid #f59e0b !important; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.15); }
+    .toast { animation: slideUp 0.25s ease-out; }
+    @keyframes slideUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* 聚焦式新手導覽。顏色用 --tour-* 變數，預設會先找專案常見的變數名稱，找不到就用後面的固定色 */
+    .tour {
+      --tour-bg: var(--card, var(--surface, #fff));
+      --tour-text: var(--text, var(--fg, #1f2328));
+      --tour-line: var(--line, var(--border, #e5e2dc));
+      --tour-muted: var(--muted, #6b6b6b);
+      --tour-accent: var(--accent, var(--primary, #d9480f));
+      --tour-dim: rgba(0, 0, 0, .62);
+      position: fixed; inset: 0; z-index: 10000; /* 整層擋住點擊：導覽中只能按說明卡上的按鈕 */
+    }
+    /* 亮框外面用超大陰影把畫面變暗 */
+    .tour-hole { position: fixed; border-radius: 12px; box-shadow: 0 0 0 200vmax var(--tour-dim); outline: 2px solid rgba(255, 255, 255, .9); pointer-events: none; transition: left .3s ease, top .3s ease, width .3s ease, height .3s ease; }
+    .tour-hole.none { outline: none; }
+    .tour-card { position: fixed; box-sizing: border-box; width: min(360px, calc(100vw - 24px)); background: var(--tour-bg); color: var(--tour-text); border: 1px solid var(--tour-line); border-radius: 16px; padding: 1rem 1.1rem .85rem; box-shadow: 0 12px 32px rgba(0, 0, 0, .35); transition: left .3s ease, top .3s ease; }
+    .tour-card h3 { margin: 0 0 .35rem; font-size: 1.1rem; }
+    .tour-card p { margin: 0; line-height: 1.65; }
+    .tour-card.center { text-align: center; }
+    .tour-icon { margin-bottom: .4rem; }
+    .tour-arrow { position: absolute; width: 14px; height: 14px; background: var(--tour-bg); transform: rotate(45deg); display: none; }
+    .tour-card.below .tour-arrow { display: block; top: -8px; border-left: 1px solid var(--tour-line); border-top: 1px solid var(--tour-line); }
+    .tour-card.above .tour-arrow { display: block; bottom: -8px; border-right: 1px solid var(--tour-line); border-bottom: 1px solid var(--tour-line); }
+    .tour-foot { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; margin-top: .9rem; }
+    .tour-count { color: var(--tour-muted); font-size: .9rem; margin-right: auto; }
+    .tour-btn { font: inherit; padding: .45rem .9rem; border-radius: 10px; border: 1px solid var(--tour-line); background: var(--tour-bg); color: var(--tour-text); cursor: pointer; }
+    .tour-primary { background: var(--tour-accent); border-color: var(--tour-accent); color: #fff; }
+    .tour-skip { font: inherit; background: none; border: none; color: var(--tour-muted); cursor: pointer; padding: .45rem .5rem; }
+    @media (prefers-reduced-motion: reduce) { .tour-hole, .tour-card { transition: none; } }
+    /* 導覽配色沿用網頁的藍色主色 */
+    .tour { --tour-accent: #2563eb; --tour-line: #e2e8f0; --tour-muted: #64748b; --tour-text: #1e293b; }
+    .tour-card { font-size: 14px; }
+    .tour-card h3 { font-weight: 700; color: #0f172a; }
+
+    /* ===== v4.6 桌機優先排版 ===== */
+    .wrap { max-width: 1360px; }
+    .entry-grid { display: grid; grid-template-columns: minmax(0,1fr) 340px; gap: 20px; align-items: start; }
+    .side-col { position: sticky; top: 112px; }
+    .f-label { display:block; font-size:12px; font-weight:700; color:#475569; margin-bottom:6px; }
+    .f-input { width:100%; border:1px solid #cbd5e1; border-radius:10px; padding:8px 12px; font-size:14px; background:#fff; outline:none; }
+    .f-input:focus { border-color:#3b82f6; box-shadow:0 0 0 3px rgba(59,130,246,.18); }
+    .btn-ghost { font-size:14px; padding:6px 12px; border-radius:8px; border:1px solid #cbd5e1; background:#fff; color:#334155; font-weight:500; }
+    .btn-ghost:hover { background:#f8fafc; }
+    .btn-mini { font-size:12px; padding:4px 10px; border-radius:8px; border:1px solid #cbd5e1; background:#fff; color:#334155; }
+    .btn-mini:hover { border-color:#3b82f6; color:#1d4ed8; }
+    .menu-item { display:block; width:100%; text-align:left; font-size:14px; padding:7px 14px; color:#334155; }
+    .menu-item:hover { background:#f1f5f9; }
+    .stage-chip { font-size:11px; padding:2px 8px; border-radius:6px; border:1px solid #e2e8f0; background:#fff; color:#475569; }
+    .stage-chip:hover { border-color:#93c5fd; color:#1d4ed8; }
+    .preset { font-size:13px; font-weight:600; text-align:left; padding:8px 10px; border-radius:10px; border:1px solid #e2e8f0; background:#fff; color:#334155; }
+    .preset:hover { border-color:#93c5fd; background:#eff6ff; color:#1d4ed8; }
+    details.fold { border:1px solid #e2e8f0; border-radius:12px; padding:10px 14px; }
+    details.fold[open] { background:#fcfdff; }
+    details.fold summary { cursor:pointer; list-style:none; display:flex; align-items:center; gap:10px; }
+    details.fold summary::-webkit-details-marker { display:none; }
+    details.fold summary::before { content:'▸'; color:#94a3b8; font-size:12px; transition:transform .15s; }
+    details.fold[open] summary::before { transform:rotate(90deg); }
+    .fold-title { font-size:13px; font-weight:700; color:#334155; }
+    .fold-sum { font-size:12px; color:#64748b; }
+    .save-bar { position: sticky; bottom: 0; background: rgba(255,255,255,.96); backdrop-filter: blur(4px); border-top:1px solid #e2e8f0; border-radius: 0 0 16px 16px; }
+    .tab-active { border-bottom: 2px solid #2563eb; }
+    /* 年度考核素材庫：子分頁 */
+    .kpi-subbar { display:grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap:6px; background:#fff; border:1px solid #e2e8f0; border-radius:16px; padding:6px; box-shadow:0 1px 2px rgba(0,0,0,.04); }
+    .kpi-sub { text-align:left; padding:10px 14px; border-radius:11px; display:flex; flex-direction:column; gap:2px; color:#475569; }
+    .kpi-sub:hover { background:#f8fafc; }
+    .kpi-sub.is-active { background:#eff6ff; box-shadow: inset 0 0 0 1px #bfdbfe; color:#1d4ed8; }
+    .kpi-sub-title { font-size:14px; font-weight:700; }
+    .kpi-sub-w { font-size:11px; font-weight:600; color:#94a3b8; margin-left:4px; }
+    .kpi-sub-sum { font-size:12px; color:#64748b; }
+    .eval-split { display:grid; grid-template-columns: 260px minmax(0,1fr); gap:16px; align-items:start; }
+    .eval-row { width:100%; display:flex; align-items:center; gap:8px; font-size:13px; padding:8px 10px; border-radius:10px; color:#334155; border:1px solid transparent; }
+    .eval-row:hover { background:#f8fafc; }
+    .eval-row.is-sel { background:#eff6ff; border-color:#bfdbfe; color:#1d4ed8; }
+    /* 視窗較窄時改回單欄，側欄移到表單下方 */
+    @media (max-width: 1100px) {
+      .entry-grid { grid-template-columns: minmax(0,1fr); }
+      .side-col { position: static; }
+    }
+  </style>
+</head>
+<body class="text-slate-800 pb-10">
+
+  <!-- 頂部導覽列（v4.6：精簡工具列，不常用功能收進「⋯ 更多」） -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="wrap mx-auto px-6 py-2.5 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold text-lg">誌</div>
+        <div>
+          <h1 class="text-lg font-bold text-slate-900 leading-tight">
+            個人工作日誌工作台
+            <span class="text-xs font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 ml-1">v4.7</span>
+          </h1>
+          <div class="flex items-center gap-2 text-xs mt-0.5">
+            <span id="syncStatus" class="inline-flex items-center gap-1 text-slate-500">⏳ 正在連線 Google Sheet...</span>
+          </div>
+        </div>
+      </div>
+
+      <div data-tour="header-tools" class="flex items-center gap-2">
+        <select id="sheetSelector" onchange="switchSheet(this.value)" class="text-sm border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white font-medium text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+          <option value="">載入分頁中...</option>
+        </select>
+        <button onclick="refreshFromSheet()" class="btn-ghost">🔄 同步</button>
+        <div class="relative" id="moreMenuWrap">
+          <button onclick="toggleMoreMenu(event)" class="btn-ghost" title="更多功能">⋯ 更多</button>
+          <div id="moreMenu" class="hidden absolute right-0 mt-1.5 w-48 bg-white border border-slate-200 rounded-xl shadow-lg py-1.5 z-40">
+            <button onclick="closeMoreMenu();promptCreateNewYear()" class="menu-item">➕ 新年度分頁</button>
+            <button onclick="closeMoreMenu();exportExcel()" class="menu-item">📥 匯出 Excel</button>
+            <div class="my-1 border-t border-slate-100"></div>
+            <button id="btnTourHelp" onclick="closeMoreMenu();startAppTour()" class="menu-item">❔ 重看新手導覽</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 分頁導覽 -->
+    <div class="wrap mx-auto px-6 flex gap-6 border-t border-slate-100">
+      <button onclick="switchTab('entry')" id="tab-entry" class="tab-btn tab-active px-1 py-2.5 text-sm whitespace-nowrap">快速記帳</button>
+      <button onclick="switchTab('logs')" id="tab-logs" class="tab-btn px-1 py-2.5 text-sm text-slate-500 hover:text-slate-800 whitespace-nowrap">流水帳與客戶履歷</button>
+      <button onclick="switchTab('kpi')" id="tab-kpi" class="tab-btn px-1 py-2.5 text-sm text-slate-500 hover:text-slate-800 whitespace-nowrap">年度考核素材庫</button>
+      <button onclick="switchTab('dashboard')" id="tab-dashboard" class="tab-btn px-1 py-2.5 text-sm text-slate-500 hover:text-slate-800 whitespace-nowrap">統計儀表板</button>
+    </div>
+  </header>
+
+  <!-- 主內容區 -->
+  <main class="wrap mx-auto px-6 mt-5">
+
+    <!-- ==================== TAB 1: 快速記帳（左右兩欄） ==================== -->
+    <section id="view-entry" class="tab-view">
+     <div class="entry-grid">
+
+      <!-- 左：填寫區 -->
+      <div id="entryCard" class="bg-white rounded-2xl border border-slate-200 shadow-sm transition-all">
+        <input type="hidden" id="editingRowNumber" value="" />
+        <input type="hidden" id="editingOriginalDate" value="" />
+
+        <div class="px-6 pt-5 pb-4 flex items-center justify-between border-b border-slate-100">
+          <div class="flex items-center gap-2">
+            <h2 class="text-base font-bold text-slate-900">記一筆工作</h2>
+            <span id="editModeBadge" class="hidden text-xs font-semibold px-2.5 py-1 rounded-full bg-blue-100 text-blue-800"></span>
+          </div>
+          <button type="button" onclick="resetForm(true)" class="text-xs text-slate-400 hover:text-slate-700">清除表單</button>
+        </div>
+
+        <div class="px-6 py-5 space-y-5">
+          <!-- 日期 + 客戶 -->
+          <div class="grid grid-cols-[220px_minmax(0,1fr)] gap-6">
+            <div data-tour="date">
+              <label class="f-label">日期</label>
+              <div class="flex items-center gap-1.5">
+                <input type="date" id="fDate" onchange="onDateChange()" class="f-input" />
+                <span id="fWeekday" class="shrink-0 w-9 h-9 rounded-lg bg-slate-100 text-slate-700 text-sm font-bold flex items-center justify-center">-</span>
+              </div>
+              <div id="fHolidayHint" class="hidden mt-1 text-[11px] font-semibold text-rose-600"></div>
+            </div>
+            <div data-tour="customers">
+              <div class="flex items-center justify-between gap-2 mb-1.5">
+                <label class="f-label !mb-0">客戶 / 廠別 <span class="font-normal text-slate-400">（可複選，內部行政可不選）</span></label>
+                <div class="flex items-center gap-1.5">
+                  <input type="text" id="newCustomerInput" placeholder="新增客戶..." class="text-xs border border-slate-300 rounded-lg px-2 py-1 w-28 outline-none focus:border-blue-500" />
+                  <button type="button" onclick="addNewCustomer()" class="btn-mini">+ 新增</button>
+                </div>
+              </div>
+              <div id="customerChips" class="flex flex-wrap gap-1.5"></div>
+            </div>
+          </div>
+
+          <!-- 工作內容 -->
+          <div>
+            <label class="f-label">工作內容</label>
+            <textarea id="fContent" rows="4" placeholder="隨手記錄這筆工作事項、異常現象、測試數據或跨單位協助內容..." class="f-input"></textarea>
+          </div>
+
+          <!-- 成果 / 佐證 -->
+          <div>
+            <div class="flex items-center justify-between gap-3 mb-1.5">
+              <label class="f-label !mb-0">成果 / 佐證說明</label>
+              <div class="flex flex-wrap gap-1">
+                <span class="text-[11px] text-slate-400 self-center mr-1">快速帶入：</span>
+                <button type="button" onclick="applyStage('現場處理')" class="chip stage-chip">現場處理</button>
+                <button type="button" onclick="applyStage('作業中')" class="chip stage-chip">作業中</button>
+                <button type="button" onclick="applyStage('處理中')" class="chip stage-chip">處理中</button>
+                <button type="button" onclick="applyStage('通報/收件')" class="chip stage-chip">通報/收件</button>
+                <button type="button" onclick="applyStage('分析完成')" class="chip stage-chip">分析完成</button>
+                <button type="button" onclick="applyStage('結案')" class="chip stage-chip">結案</button>
+                <button type="button" onclick="applyStage('日常行政流程')" class="chip stage-chip">日常行政</button>
+              </div>
+            </div>
+            <input type="text" id="fResult" placeholder="點右上方階段自動帶入，或手動輸入..." class="f-input" />
+          </div>
+
+          <!-- 進階欄位（收合） -->
+          <details id="secBasic" class="fold">
+            <summary><span class="fold-title">出勤與時數</span><span id="sumBasic" class="fold-sum"></span></summary>
+            <div class="grid grid-cols-4 gap-4 pt-3">
+              <div>
+                <label class="f-label">職責分類</label>
+                <select id="fDuty" class="f-input">
+                  <option value="">（無 / 休假）</option>
+                  <option value="專業職類">專業職類</option>
+                  <option value="管理職類">管理職類</option>
+                  <option value="支援事項">支援事項</option>
+                  <option value="其他">其他</option>
+                </select>
+              </div>
+              <div>
+                <label class="f-label">請假 / 出勤類型</label>
+                <select id="fLeave" onchange="onLeaveChange()" class="f-input">
+                  <option value="">正常出勤</option>
+                  <option value="特休/休假">特休/休假</option>
+                  <option value="事假">事假</option>
+                  <option value="病假">病假</option>
+                  <option value="國定假日">國定假日</option>
+                  <option value="公假">公假</option>
+                  <option value="補休">補休</option>
+                </select>
+              </div>
+              <div>
+                <label class="f-label">時數 (H)</label>
+                <input type="number" step="0.5" min="0" max="24" id="fHours" placeholder="例：8 或 4" class="f-input" />
+              </div>
+              <div>
+                <label class="f-label">完成狀態</label>
+                <select id="fStatus" class="f-input">
+                  <option value="V">V（已完成）</option>
+                  <option value="未完成">未完成</option>
+                  <option value="進行中">進行中</option>
+                </select>
+              </div>
+            </div>
+          </details>
+
+          <!-- 標籤與考核（收合） -->
+          <details id="secTags" class="fold">
+            <summary><span class="fold-title">標籤與年度考核</span><span id="sumTags" class="fold-sum"></span></summary>
+            <div class="pt-3 space-y-4">
+              <div data-tour="highlight" onclick="toggleHighlightCheckbox()" class="cursor-pointer inline-flex items-center gap-2 rounded-lg border border-slate-200 hover:border-amber-300 px-3 py-1.5">
+                <span id="starVisual" class="text-lg leading-none">☆</span>
+                <span class="text-sm font-semibold text-slate-700">列入年度考核亮點</span>
+                <input type="checkbox" id="fHighlight" class="w-4 h-4 accent-amber-500 pointer-events-none" />
+              </div>
+              <div>
+                <div class="flex items-center justify-between gap-2 mb-1.5">
+                  <label class="f-label !mb-0">案件類型 / KPI 標籤</label>
+                  <div class="flex items-center gap-1.5">
+                    <input type="text" id="newKpiInput" placeholder="新增標籤..." class="text-xs border border-slate-300 rounded-lg px-2 py-1 w-28 outline-none focus:border-blue-500" />
+                    <button type="button" onclick="addNewKpiTag()" class="btn-mini">+ 新增</button>
+                  </div>
+                </div>
+                <div id="kpiChips" class="flex flex-wrap gap-1.5"></div>
+              </div>
+              <div data-tour="eval-tags">
+                <label class="f-label">一般項目考核標籤 <span class="font-normal text-slate-400">（點選會自動開啟 ⭐ 亮點）</span></label>
+                <div id="evalChips" class="flex flex-wrap gap-1.5"></div>
+                <div id="evalDescriptions" class="hidden mt-2.5 space-y-2"></div>
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <!-- 儲存列（固定在畫面底部） -->
+        <div class="save-bar px-6 py-3 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <button type="button" id="btnDeleteRow" onclick="confirmDeleteCurrent()" class="hidden text-xs px-3 py-2 rounded-lg border border-slate-200 text-rose-600 hover:bg-rose-50 font-semibold">🗑️ 清空此列</button>
+            <span class="text-xs text-slate-400">快捷鍵 Ctrl + S</span>
+          </div>
+          <button type="button" id="btnSave" onclick="submitForm()" class="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-sm flex items-center gap-2">
+            ☁️ 儲存並同步
+          </button>
+        </div>
+      </div>
+
+      <!-- 右：資訊側欄 -->
+      <aside class="space-y-4 side-col">
+        <div id="missingWeekBanner" class="hidden rounded-2xl border p-3.5 shadow-sm flex flex-wrap items-center justify-between gap-2"></div>
+
+        <div id="sameDayPanel" class="hidden bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <span id="sameDayTitle" class="text-xs font-bold text-slate-700">📅 當日已記清單</span>
+          </div>
+          <span id="sameDayNewHint" class="hidden text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700">✨ 正在新增同日下一筆</span>
+          <div id="sameDayList" class="grid grid-cols-1 gap-2"></div>
+          <button type="button" onclick="switchToNewRowMode()" class="w-full text-xs px-3 py-2 rounded-lg border border-dashed border-blue-300 text-blue-700 hover:bg-blue-50 font-bold">＋ 新增同日下一筆</button>
+        </div>
+
+        <div data-tour="presets" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
+          <div class="text-xs font-bold text-slate-700 mb-2.5">⚡ 一鍵快捷</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" onclick="copyPreviousWorkday()" class="preset col-span-2">📋 複製前一日內容</button>
+            <button type="button" onclick="applyPreset('leave')" class="preset">🏖️ 休假 / 特休</button>
+            <button type="button" onclick="applyPreset('standby')" class="preset">☕ 待命</button>
+            <button type="button" onclick="applyPreset('meeting')" class="preset">🗣️ 週會</button>
+            <button type="button" onclick="applyPreset('trip')" class="preset">🚗 出差現場</button>
+          </div>
+        </div>
+      </aside>
+     </div>
+    </section>
+
+    <!-- ==================== TAB 2: 流水帳與客戶履歷 ==================== -->
+    <section id="view-logs" class="tab-view hidden space-y-4">
+      <div data-tour="log-filters" class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          <select id="fltMonth" onchange="renderLogs()" class="border border-slate-300 rounded-xl px-2.5 py-2 text-xs sm:text-sm bg-white">
+            <option value="">全部月份</option>
+          </select>
+          <select id="fltCustomer" onchange="renderLogs()" class="border border-slate-300 rounded-xl px-2.5 py-2 text-xs sm:text-sm bg-white">
+            <option value="">全部客戶</option>
+          </select>
+          <select id="fltDuty" onchange="renderLogs()" class="border border-slate-300 rounded-xl px-2.5 py-2 text-xs sm:text-sm bg-white">
+            <option value="">全部職責</option>
+            <option value="專業職類">專業職類</option>
+            <option value="管理職類">管理職類</option>
+            <option value="支援事項">支援事項</option>
+            <option value="其他">其他</option>
+          </select>
+          <select id="fltLeave" onchange="renderLogs()" class="border border-slate-300 rounded-xl px-2.5 py-2 text-xs sm:text-sm bg-white">
+            <option value="">全部出勤</option>
+            <option value="WORK_ONLY">僅工作日（排除休假）</option>
+            <option value="LEAVE_ONLY">僅請假/休假</option>
+          </select>
+          <input type="text" id="fltKeyword" oninput="renderLogs()" placeholder="搜尋關鍵字..." class="border border-slate-300 rounded-xl px-3 py-2 text-xs sm:text-sm col-span-2 lg:col-span-2 outline-none focus:ring-2 focus:ring-blue-500" />
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div class="flex items-center gap-4 text-xs sm:text-sm">
+            <label class="inline-flex items-center gap-1.5 cursor-pointer font-semibold text-amber-700">
+              <input type="checkbox" id="fltHighlightOnly" onchange="renderLogs()" class="accent-amber-500 w-4 h-4" />
+              ⭐ 只看考核亮點
+            </label>
+            <span id="logCountLabel" class="text-slate-500">共 0 筆</span>
+          </div>
+          <div class="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-semibold">
+            <button onclick="setLogViewMode('table')" id="btnModeTable" class="px-3 py-1.5 rounded-lg bg-white text-blue-700 shadow-sm">📄 表格流水帳</button>
+            <button onclick="setLogViewMode('timeline')" id="btnModeTimeline" class="px-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-900">🕒 客戶履歷時間軸</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 表格視圖 -->
+      <div id="logsTableContainer" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs sm:text-sm">
+          <thead>
+            <tr class="bg-slate-50 border-b border-slate-200 text-slate-600">
+              <th class="p-3 w-10 text-center">⭐</th>
+              <th class="p-3 whitespace-nowrap">日期</th>
+              <th class="p-3 whitespace-nowrap">客戶/廠別</th>
+              <th class="p-3 min-w-[220px]">工作內容</th>
+              <th class="p-3 whitespace-nowrap">成果/佐證</th>
+              <th class="p-3 whitespace-nowrap">標籤 / 職責</th>
+              <th class="p-3 text-right whitespace-nowrap">操作</th>
+            </tr>
+          </thead>
+          <tbody id="logsTableBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+
+      <!-- 客戶時間軸視圖 -->
+      <div id="logsTimelineContainer" class="hidden space-y-4"></div>
+    </section>
+
+    <!-- ==================== TAB 3: 年度考核素材庫 ==================== -->
+    <section id="view-kpi" class="tab-view hidden space-y-4">
+      <!-- 子分頁列 -->
+      <div data-tour="kpi-subtabs" class="kpi-subbar">
+        <button class="kpi-sub" data-sub="attendance" onclick="switchKpiSub('attendance')">
+          <span class="kpi-sub-title">出勤與獎懲 <span class="kpi-sub-w">10%</span></span>
+          <span class="kpi-sub-sum" id="subSumAttendance">—</span>
+        </button>
+        <button class="kpi-sub" data-sub="kpi" onclick="switchKpiSub('kpi')">
+          <span class="kpi-sub-title">KPI 月報表 <span class="kpi-sub-w">20%</span></span>
+          <span class="kpi-sub-sum" id="subSumKpi">—</span>
+        </button>
+        <button class="kpi-sub" data-sub="eval" onclick="switchKpiSub('eval')">
+          <span class="kpi-sub-title">十大考核項目 <span class="kpi-sub-w">70%</span></span>
+          <span class="kpi-sub-sum" id="subSumEval">—</span>
+        </button>
+        <button class="kpi-sub" data-sub="interview" onclick="switchKpiSub('interview')">
+          <span class="kpi-sub-title">面談素材</span>
+          <span class="kpi-sub-sum" id="subSumInterview">—</span>
+        </button>
+      </div>
+
+      <!-- 1. 出勤與獎懲 (10%) -->
+      <div data-sub-panel="attendance" class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">1. 出勤與獎懲統計（績效評核表 10%）</h2>
+            <p class="text-xs text-slate-500">事假、病假與特休由日誌自動加總（同日休假已去重）；曠職、遲到與獎懲可手動微調並同步雲端</p>
+          </div>
+          <button onclick="saveExtrasToCloud()" class="text-xs px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold">☁️ 儲存獎懲數據</button>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+          <div class="p-3 rounded-xl bg-rose-50 border border-rose-100">
+            <div class="text-xs text-rose-600 font-semibold">事假累計（扣分項）</div>
+            <div class="text-xl font-bold text-rose-800 mt-1"><span id="statPersonalLeave">0</span> <span class="text-xs font-normal">H</span></div>
+          </div>
+          <div class="p-3 rounded-xl bg-orange-50 border border-orange-100">
+            <div class="text-xs text-orange-600 font-semibold">病假累計（扣分項）</div>
+            <div class="text-xl font-bold text-orange-800 mt-1"><span id="statSickLeave">0</span> <span class="text-xs font-normal">H</span></div>
+          </div>
+          <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-100">
+            <div class="text-xs text-emerald-700 font-semibold">特休 / 休假天數</div>
+            <div class="text-xl font-bold text-emerald-800 mt-1"><span id="statAnnualLeave">0</span> <span class="text-xs font-normal">天</span></div>
+          </div>
+          <div class="p-3 rounded-xl bg-blue-50 border border-blue-100">
+            <div class="text-xs text-blue-700 font-semibold">獎懲加減總分</div>
+            <div class="text-xl font-bold text-blue-900 mt-1"><span id="statAwardScore">0</span> <span class="text-xs font-normal">分</span></div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 text-xs">
+          <label class="bg-slate-50 p-2 rounded-lg border border-slate-200">曠職(H)<input type="number" id="exAbsent" oninput="recalcAwardScore()" class="w-full mt-1 border rounded px-1.5 py-1 bg-white" value="0" /></label>
+          <label class="bg-slate-50 p-2 rounded-lg border border-slate-200">遲到(次)<input type="number" id="exLate" oninput="recalcAwardScore()" class="w-full mt-1 border rounded px-1.5 py-1 bg-white" value="0" /></label>
+          <label class="bg-emerald-50/50 p-2 rounded-lg border border-emerald-200">嘉獎(+1)<input type="number" id="exCommend" oninput="recalcAwardScore()" class="w-full mt-1 border rounded px-1.5 py-1 bg-white" value="0" /></label>
+          <label class="bg-emerald-50/50 p-2 rounded-lg border border-emerald-200">小功(+3)<input type="number" id="exMinorMerit" oninput="recalcAwardScore()" class="w-full mt-1 border rounded px-1.5 py-1 bg-white" value="0" /></label>
+          <label class="bg-emerald-50/50 p-2 rounded-lg border border-emerald-200">大功(+9)<input type="number" id="exMajorMerit" oninput="recalcAwardScore()" class="w-full mt-1 border rounded px-1.5 py-1 bg-white" value="0" /></label>
+          <label class="bg-rose-50/50 p-2 rounded-lg border border-rose-200">申誡(-1)<input type="number" id="exAdmonish" oninput="recalcAwardScore()" class="w-full mt-1 border rounded px-1.5 py-1 bg-white" value="0" /></label>
+          <label class="bg-rose-50/50 p-2 rounded-lg border border-rose-200">小過(-3)<input type="number" id="exMinorDemerit" oninput="recalcAwardScore()" class="w-full mt-1 border rounded px-1.5 py-1 bg-white" value="0" /></label>
+          <label class="bg-rose-50/50 p-2 rounded-lg border border-rose-200">大過(-9)<input type="number" id="exMajorDemerit" oninput="recalcAwardScore()" class="w-full mt-1 border rounded px-1.5 py-1 bg-white" value="0" /></label>
+        </div>
+      </div>
+
+      <!-- 2. 目標工作卡 KPI 月報表 (20%) -->
+      <div data-sub-panel="kpi" class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">2. 目標工作卡 KPI 月報表（佔 20%）</h2>
+            <p class="text-xs text-slate-500">自動統計各月份客服 KPI 與專案推進標籤的紀錄次數</p>
+          </div>
+          <button onclick="copyKpiMonthlyTable()" class="text-xs px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-semibold">📋 複製月報表文字</button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-center border-collapse">
+            <thead>
+              <tr class="bg-slate-50 border-y border-slate-200 text-slate-600">
+                <th class="p-2 text-left whitespace-nowrap">KPI / 專案標籤</th>
+                <th class="p-2">1月</th><th class="p-2">2月</th><th class="p-2">3月</th><th class="p-2">4月</th>
+                <th class="p-2">5月</th><th class="p-2">6月</th><th class="p-2">7月</th><th class="p-2">8月</th>
+                <th class="p-2">9月</th><th class="p-2">10月</th><th class="p-2">11月</th><th class="p-2">12月</th>
+                <th class="p-2 bg-blue-50 text-blue-800 font-bold">合計</th>
+              </tr>
+            </thead>
+            <tbody id="kpiMatrixBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 3. 十大一般項目考核事蹟 (70%) + AI 潤飾考核草稿 -->
+      <div data-sub-panel="eval" class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">3. 十大一般項目考核事蹟（佔 70%｜8 分以上必填具體事實）</h2>
+            <p class="text-xs text-slate-500 mt-0.5">點擊卡片上的「✨ AI 潤飾」可直接潤飾為正式考核語句（未設 API Key 時會一鍵複製專業 Prompt，貼給 Gemini 即可產出）</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="copyAllEvalAiPrompt()" class="text-xs px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-semibold shadow-sm">
+              ✨ 複製「全部 10 項」AI 潤飾總指令
+            </button>
+            <button onclick="toggleAiSettingsBox()" class="text-xs px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold">
+              ⚙️ AI 直連設定
+            </button>
+          </div>
+        </div>
+
+        <!-- 可收合的 Gemini API Key 設定面板 -->
+        <div id="aiSettingsBox" class="hidden rounded-xl border border-violet-200 bg-violet-50/60 p-4 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="text-xs font-bold text-violet-900">🤖 Gemini API 直連設定（選用）</div>
+            <span id="aiKeyStatusBadge" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">未設定（使用一鍵複製 Prompt 模式）</span>
+          </div>
+          <p class="text-xs text-violet-800">
+            若填入免費的 Google AI Studio Gemini API Key，點選各卡片的「✨ AI 潤飾」時會直接在網頁內生成正式考核草稿；API Key 僅存於你的試算表雲端屬性中。
+          </p>
+          <div class="flex flex-wrap items-center gap-2">
+            <input type="password" id="aiApiKeyInput" placeholder="貼上 Gemini API Key（AIza...）" class="flex-1 min-w-[220px] text-xs border border-violet-300 rounded-lg px-3 py-2 bg-white outline-none focus:ring-2 focus:ring-violet-500" />
+            <button onclick="saveAiKey()" class="text-xs px-3.5 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-semibold">儲存 Key</button>
+            <button onclick="clearAiKey()" class="text-xs px-3 py-2 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 text-rose-700 font-semibold">清除 Key</button>
+          </div>
+        </div>
+
+        <div class="eval-split">
+          <div id="evalCoverageGrid" class="space-y-1"></div>
+          <div id="evalEvidenceCards"></div>
+        </div>
+      </div>
+
+      <!-- 4. 績效面談素材（評核表第 3 頁） -->
+      <div data-sub-panel="interview" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-sm font-bold text-slate-900">🎓 教育訓練 / 研討會 / 稽核清單</h3>
+            <button onclick="copyInterviewList('training')" class="text-xs px-2.5 py-1 rounded-lg border border-slate-300 hover:bg-slate-50 font-semibold">📋 複製</button>
+          </div>
+          <ul id="interviewTrainingList" class="space-y-2 text-xs text-slate-700"></ul>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-sm font-bold text-slate-900">🌟 年度特殊功績與亮點總覽</h3>
+            <button onclick="copyInterviewList('highlights')" class="text-xs px-2.5 py-1 rounded-lg border border-slate-300 hover:bg-slate-50 font-semibold">📋 複製</button>
+          </div>
+          <ul id="interviewHighlightList" class="space-y-2 text-xs text-slate-700"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: 統計儀表板 ==================== -->
+    <section id="view-dashboard" class="tab-view hidden space-y-5">
+      <div data-tour="dash-stats" class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <div class="text-xs font-semibold text-slate-500">已記錄工作天數（已去重）</div>
+          <div class="mt-1 flex items-baseline gap-2">
+            <span id="dashWorkDays" class="text-2xl font-bold text-slate-900">0</span>
+            <span id="dashWorkEntriesSub" class="text-xs text-slate-400">共 0 筆</span>
+          </div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <div class="text-xs font-semibold text-slate-500">累計登記工時 (H)</div>
+          <div id="dashTotalHours" class="text-2xl font-bold text-blue-700 mt-1">0</div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <div class="text-xs font-semibold text-slate-500">出差 / 現場處理次數</div>
+          <div id="dashTrips" class="text-2xl font-bold text-emerald-700 mt-1">0</div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <div class="text-xs font-semibold text-slate-500">⭐ 年度考核亮點</div>
+          <div id="dashHighlights" class="text-2xl font-bold text-amber-600 mt-1">0</div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <h3 class="text-sm font-bold text-slate-800 mb-3">客戶投入天數 Top 10（同日去重）</h3>
+          <div class="h-64"><canvas id="chartCustomers"></canvas></div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <h3 class="text-sm font-bold text-slate-800 mb-3">職責分類佔比（依筆數）</h3>
+          <div class="h-64"><canvas id="chartDuty"></canvas></div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <h3 class="text-sm font-bold text-slate-800 mb-3">每月工作日數與出差趨勢（天數已去重）</h3>
+          <div class="h-64"><canvas id="chartMonthly"></canvas></div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <h3 class="text-sm font-bold text-slate-800 mb-3">十大考核項目佐證分佈</h3>
+          <div class="h-64"><canvas id="chartEval"></canvas></div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Toast 通知 -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 space-y-2"></div>
+
+  <script>
+    // ==================== 全域狀態與常數 ====================
+    const IS_GAS = typeof google !== 'undefined' && google.script && google.script.run;
+
+    const EVAL_ITEMS = [
+      '工作效率', '工作品質', '計劃組織與執行能力', '知識與技能', '分析與判斷能力',
+      '創新與改善', '溝通與協調能力', '敬業精神', '團隊精神', '操守紀律'
+    ];
+
+    const EVAL_DEFINITIONS = {
+      '工作效率': {
+        desc: '所完成的工作量及工作進度。',
+        high: '工作量超過標準，經常提前完成工作。',
+        tip: '例如：短時間內完成多廠異常排除、提前交付測試/分析報告或趕工完成急件。'
+      },
+      '工作品質': {
+        desc: '工作的結果符合所要求的標準。',
+        high: '工作的結果均能正確且達到要求標準。',
+        tip: '例如：零失誤完成現場維修、達成客戶嚴格驗收標準、提供電池更換/改善完善建議。'
+      },
+      '計劃組織與執行能力': {
+        desc: '明確擬訂具體的工作事項，並有效統合及運用資源，達成工作目標。',
+        high: '凡擬訂之工作事項皆明確可行，且皆能廣泛而有效的運用資源去執行。',
+        tip: '例如：自製維修追蹤表/出差自檢表、排定多廠出差路線與料件調度並如期達成。'
+      },
+      '知識與技能': {
+        desc: '具備符合工作所需的知識與技能，並盡力學習新知，以提高工作效益。',
+        high: '具備足以滿足工作所需的知能，能獨立作業，並主動積極學習新知。',
+        tip: '例如：獨立主導客戶端問題排除、參與儲能/認證研討會或內部稽核人員訓練。'
+      },
+      '分析與判斷能力': {
+        desc: '利用其知識或運用蒐集之資料做比較及分析，進而能迅速、正確執行工作。',
+        high: '無需提示，對所有工作事項都能周詳分析，並提出有效的處理建議。',
+        tip: '例如：主動分析電池運行數據與充放電曲線、判斷 BMS/電芯異常根因並提出對策。'
+      },
+      '創新與改善': {
+        desc: '因應內外在環境的變化，能以新構想、新方案或新的技術、有效代替現行的工作。',
+        high: '因應時勢所需，勇於突破現狀，適時提出新構想、新方案且成效卓著。',
+        tip: '例如：導入自動化工具/腳本簡化日常作業、優化客訴或檢測流程並減少重工。'
+      },
+      '溝通與協調能力': {
+        desc: '訊息能有效的交流及傳達，建立有助於工作完成的共識。',
+        high: '積極主動與人溝通或協調，能瞭解彼此訊息，有效表達意見建立共識。',
+        tip: '例如：協調客戶端、業務與研發/產線對齊規格或時程，化解客訴爭議建立共識。'
+      },
+      '敬業精神': {
+        desc: '具有責任感、能堅守本份、盡忠職守。',
+        high: '非常清楚本身的職責，凡事堅守本份，力求盡善盡美。',
+        tip: '例如：除本份工作外積極支援專案部/研發單位緊急需求，或假日/突發狀況主動處理。'
+      },
+      '團隊精神': {
+        desc: '具有合群的精神，樂於參與團隊活動，並能和諧的與同事相處。',
+        high: '具有強烈的團隊歸屬感，凡事以團體為重，積極參與團體事務，與同事相處極為和諧。',
+        tip: '例如：積極參與部門聚餐、公司家庭日等團隊活動，或主動協助新進/同單位同仁。'
+      },
+      '操守紀律': {
+        desc: '具有法治精神，確實遵守公司的規章制度。',
+        high: '有強烈的守法精神，行事皆遵循制度規章，且為人潔身自好。',
+        tip: '例如：嚴守工程流程與保密協定，客戶端所需資料均依規請示主管或研發許可後提供。'
+      }
+    };
+
+    const state = {
+      activeSheet: '',
+      sheetNames: [],
+      records: [],
+      hasAiKey: false,
+      holidays: {},
+      makeupWorkdays: {},
+      aiDrafts: {},
+      settings: {
+        customers: [
+          '友達','台積電','南亞','日月光','聯電','台塑','群創','昊易','巧新',
+          '利安','捷鴻','包安','中強光電','亞東氣體','儀興','誠新綠能','全京通',
+          '農改場','昇陽半導體','彰濱','電巴','台化','盈正豫順'
+        ],
+        kpiTags: ['24H即時回報','3日內分析','2週內排除','案件結案','專案支援','專案里程碑'],
+        extras: { absentHours:0, lateCount:0, commendation:0, minorMerit:0, majorMerit:0, admonition:0, minorDemerit:0, majorDemerit:0 }
+      },
+      selectedCustomers: new Set(),
+      selectedKpiTags: new Set(),
+      selectedEvalTags: new Set(),
+      logViewMode: 'table',
+      kpiSub: 'eval',
+      kpiEvalIdx: 0,
+      charts: {}
+    };
+
+    // ==================== 初始化 ====================
+    window.addEventListener('DOMContentLoaded', () => {
+      initMonthFilter();
+      setTodayDate();
+      renderFormChips();
+      loadInitialFromBackend();
+    });
+
+    function initMonthFilter() {
+      const sel = document.getElementById('fltMonth');
+      for (let m = 1; m <= 12; m++) {
+        const opt = document.createElement('option');
+        opt.value = String(m).padStart(2, '0');
+        opt.textContent = `${m} 月`;
+        sel.appendChild(opt);
+      }
+    }
+
+    function setTodayDate() {
+      document.getElementById('fDate').value = localDateIso();
+      updateWeekdayUI();
+    }
+
+    function updateWeekdayUI() {
+      const val = document.getElementById('fDate').value;
+      if (!val) { document.getElementById('fWeekday').textContent = '-'; return; }
+      const [y, m, d] = val.split('-').map(Number);
+      const dt = new Date(y, m - 1, d);
+      document.getElementById('fWeekday').textContent = ['日','一','二','三','四','五','六'][dt.getDay()];
+      const hint = document.getElementById('fHolidayHint');
+      const holidayName = state.holidays[val.replace(/-/g, '/')];
+      if (holidayName) {
+        hint.textContent = `🎌 國定假日：${holidayName}`;
+        hint.classList.remove('hidden');
+      } else {
+        hint.classList.add('hidden');
+      }
+    }
+
+    function setSyncStatus(type, msg) {
+      const el = document.getElementById('syncStatus');
+      const colors = {
+        ok: 'text-emerald-600 font-semibold',
+        loading: 'text-blue-600 font-medium',
+        warn: 'text-amber-600 font-semibold',
+        error: 'text-rose-600 font-semibold'
+      };
+      el.className = `inline-flex items-center gap-1 ${colors[type] || 'text-slate-500'}`;
+      el.textContent = msg;
+    }
+
+    // 將「、,，」分隔的標籤字串拆成陣列（精確比對用，避免子字串誤判）
+    function splitTags(str) {
+      return (str || '').split(/[、,，]/).map(s => s.trim()).filter(s => s && s !== '-');
+    }
+
+    function hasTag(str, tag) {
+      return splitTags(str).includes(tag);
+    }
+
+    function isWeekendDate(dateSlash) {
+      const [y, m, d] = (dateSlash || '').split('/').map(Number);
+      if (!y || !m || !d) return false;
+      const day = new Date(y, m - 1, d).getDay();
+      return day === 0 || day === 6;
+    }
+
+    function localDateIso(dt = new Date()) {
+      return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    }
+
+    // 後端錯誤統一處理：列號錯位時自動重新同步，避免寫錯列
+    function handleBackendError(prefix, err) {
+      const msg = (err && err.message) || String(err);
+      if (msg.includes('STALE_ROW')) {
+        setSyncStatus('warn', '⚠️ 試算表已變動，正在重新同步...');
+        showToast(msg.replace('STALE_ROW：', '') + '（已自動重新同步）', 'error');
+        refreshFromSheet();
+        return;
+      }
+      setSyncStatus('error', '❌ ' + prefix);
+      showToast(prefix + '：' + msg, 'error');
+    }
+
+    function isFormDirty() {
+      return !!(document.getElementById('fContent').value.trim() ||
+        document.getElementById('fResult').value.trim() ||
+        state.selectedCustomers.size || state.selectedKpiTags.size || state.selectedEvalTags.size);
+    }
+
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const div = document.createElement('div');
+      const bg = type === 'success' ? 'bg-emerald-600' : type === 'error' ? 'bg-rose-600' : 'bg-slate-800';
+      div.className = `toast ${bg} text-white text-xs sm:text-sm font-medium px-4 py-2.5 rounded-xl shadow-lg max-w-sm`;
+      div.textContent = msg;
+      container.appendChild(div);
+      setTimeout(() => div.remove(), 3500);
+    }
+
+    // ==================== Google Apps Script 串接 ====================
+    function loadInitialFromBackend(targetSheet) {
+      if (!IS_GAS) {
+        setSyncStatus('warn', '⚠️ 離線預覽模式（請部署至 Apps Script 啟用試算表同步）');
+        state.sheetNames = ['日誌流水2026（預覽）'];
+        state.activeSheet = '日誌流水2026（預覽）';
+        populateSheetSelector();
+        updateAiKeyStatusUI();
+        renderAllViews();
+        maybeStartTour(false);
+        return;
+      }
+
+      setSyncStatus('loading', '⏳ 正在讀取 Google Sheet...');
+      google.script.run
+        .withSuccessHandler(res => {
+          state.sheetNames = res.sheetNames || [];
+          state.activeSheet = res.activeSheet || '';
+          state.records = res.records || [];
+          state.hasAiKey = !!res.hasAiKey;
+          state.holidays = res.holidays || {};
+          state.makeupWorkdays = res.makeupWorkdays || {};
+          updateWeekdayUI();
+          if (res.settings) state.settings = res.settings;
+
+          populateSheetSelector();
+          loadExtrasToUI();
+          updateAiKeyStatusUI();
+          renderFormChips();
+          renderAllViews();
+          onDateChange();
+          setSyncStatus('ok', `☁️ 已同步：${res.spreadsheetName}（${state.activeSheet}）`);
+          maybeStartTour(!!res.tourSeen);
+        })
+        .withFailureHandler(err => {
+          setSyncStatus('error', '❌ 讀取失敗：' + err.message);
+          showToast('讀取試算表失敗：' + err.message, 'error');
+        })
+        .getInitialData(targetSheet || '');
+    }
+
+    function switchSheet(sheetName) {
+      if (!sheetName || !IS_GAS) return;
+      setSyncStatus('loading', `⏳ 切換分頁 ${sheetName}...`);
+      google.script.run
+        .withSuccessHandler(res => {
+          state.activeSheet = res.activeSheet;
+          state.records = res.records || [];
+          state.aiDrafts = {};
+          resetForm(false);
+          renderAllViews();
+          onDateChange();
+          setSyncStatus('ok', `☁️ 已同步分頁：${state.activeSheet}`);
+          showToast(`已切換至 ${state.activeSheet}`, 'success');
+        })
+        .withFailureHandler(err => {
+          setSyncStatus('error', '❌ 切換失敗');
+          showToast(err.message, 'error');
+        })
+        .getSheetData(sheetName);
+    }
+
+    function refreshFromSheet() {
+      loadInitialFromBackend(state.activeSheet);
+    }
+
+    function populateSheetSelector() {
+      const sel = document.getElementById('sheetSelector');
+      sel.innerHTML = '';
+      state.sheetNames.forEach(name => {
+        const opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = name;
+        if (name === state.activeSheet) opt.selected = true;
+        sel.appendChild(opt);
+      });
+    }
+
+    // ==================== 一鍵建立新年度分頁 ====================
+    function promptCreateNewYear() {
+      const defaultYear = new Date().getFullYear() + 1;
+      const input = prompt(`請輸入要建立的新年度（將自動建立「日誌流水XXXX」並預填全年日期與週末休假）：`, String(defaultYear));
+      if (!input) return;
+      const year = parseInt(input.trim(), 10);
+      if (isNaN(year) || year < 2020 || year > 2100) {
+        showToast('請輸入正確的四位數西元年份（例如 2027）', 'error');
+        return;
+      }
+
+      if (!IS_GAS) {
+        showToast(`離線預覽模式無法操作 Google Sheet，部署後即可建立「日誌流水${year}」`, 'info');
+        return;
+      }
+
+      setSyncStatus('loading', `⏳ 正在建立「日誌流水${year}」並預填全年日期...`);
+      google.script.run
+        .withSuccessHandler(res => {
+          state.sheetNames = res.sheetNames || [];
+          state.activeSheet = res.activeSheet;
+          state.records = res.records || [];
+          state.aiDrafts = {};
+          populateSheetSelector();
+          resetForm(false);
+          renderAllViews();
+          setSyncStatus('ok', `☁️ 已建立並切換至：${res.activeSheet}`);
+          showToast(`🎉 已成功建立「${res.activeSheet}」（共 ${res.totalDays} 天，已預填週末休假）！`, 'success');
+        })
+        .withFailureHandler(err => {
+          setSyncStatus('error', '❌ 建立分頁失敗');
+          showToast(err.message, 'error');
+        })
+        .createNewYearSheet(year);
+    }
+
+    // ==================== [v4 核心] 當日已記清單（一日多筆） ====================
+    function getFilledRecordsForDate(dateSlash) {
+      return state.records
+        .filter(r => r.date === dateSlash && (r.content || r.leaveType))
+        .sort((a, b) => a.rowNumber - b.rowNumber);
+    }
+
+    function renderSameDayPanel() {
+      const panel = document.getElementById('sameDayPanel');
+      const listEl = document.getElementById('sameDayList');
+      const titleEl = document.getElementById('sameDayTitle');
+      const newHint = document.getElementById('sameDayNewHint');
+
+      const dateIso = document.getElementById('fDate').value;
+      if (!dateIso) { panel.classList.add('hidden'); return; }
+      const dateSlash = dateIso.replace(/-/g, '/');
+      const weekday = document.getElementById('fWeekday').textContent;
+      const dayRecs = getFilledRecordsForDate(dateSlash);
+      const curEditingRow = Number(document.getElementById('editingRowNumber').value || 0);
+
+      if (dayRecs.length === 0) {
+        panel.classList.add('hidden');
+        return;
+      }
+
+      panel.classList.remove('hidden');
+      titleEl.textContent = `📅 ${dateSlash} (${weekday}) 當日已記 ${dayRecs.length} 筆（點擊可切換編輯）`;
+
+      if (!curEditingRow) {
+        newHint.classList.remove('hidden');
+      } else {
+        newHint.classList.add('hidden');
+      }
+
+      listEl.innerHTML = dayRecs.map((r, idx) => {
+        const isActive = r.rowNumber === curEditingRow;
+        const custLabel = r.customers && r.customers !== '-' ? r.customers : (r.leaveType || '內部/行政');
+        const snippet = (r.content || r.leaveType || '').replace(/\n/g, ' ');
+        return `
+          <div onclick="selectSameDayRecord(${r.rowNumber})"
+               class="cursor-pointer rounded-xl p-2.5 border transition text-left ${
+                 isActive
+                   ? 'bg-white border-blue-500 ring-2 ring-blue-200 shadow-sm'
+                   : 'bg-slate-50 border-slate-200 hover:border-blue-300 hover:bg-white'
+               }">
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="shrink-0 text-[11px] font-bold px-1.5 py-0.5 rounded ${isActive ? 'bg-blue-600 text-white' : 'bg-slate-200 text-slate-700'}">#${idx + 1}</span>
+                <span class="text-xs font-bold text-blue-700 truncate">${esc(custLabel)}</span>
+                ${r.highlight ? '<span class="text-xs">⭐</span>' : ''}
+              </div>
+              <span class="shrink-0 text-[11px] text-slate-400">
+                ${r.dutyCategory ? esc(r.dutyCategory) : ''}${r.hours ? ` · ${r.hours}H` : ''}
+              </span>
+            </div>
+            <div class="text-xs text-slate-700 truncate">${esc(snippet)}</div>
+          </div>`;
+      }).join('');
+
+      updateDeleteButtonLabel(dayRecs.length, curEditingRow);
+    }
+
+    function updateDeleteButtonLabel(dayRecCount, curEditingRow) {
+      const btnDel = document.getElementById('btnDeleteRow');
+      if (!curEditingRow) {
+        btnDel.classList.add('hidden');
+        return;
+      }
+      btnDel.classList.remove('hidden');
+      if (dayRecCount > 1) {
+        btnDel.textContent = '🗑️ 刪除此筆（移除此列）';
+      } else {
+        btnDel.textContent = '🗑️ 清空此日內容';
+      }
+    }
+
+    function selectSameDayRecord(rowNumber) {
+      const rec = state.records.find(r => r.rowNumber === rowNumber);
+      if (rec) loadRecordIntoForm(rec);
+    }
+
+    // ==================== 本週漏記提醒 & 快速複製前一日 ====================
+    function renderMissingWeekBanner() {
+      const banner = document.getElementById('missingWeekBanner');
+      const now = new Date();
+      const curYear = String(now.getFullYear());
+
+      if (state.activeSheet && /\d{4}/.test(state.activeSheet) && !state.activeSheet.includes(curYear)) {
+        banner.classList.add('hidden');
+        return;
+      }
+
+      const dayOfWeek = now.getDay();
+      const diffToMon = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+      const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - diffToMon);
+      const todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+      const weekdays = ['日', '一', '二', '三', '四', '五', '六'];
+      const missingDays = [];
+
+      for (let i = 0; i < 6; i++) {
+        const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
+        if (d > todayEnd) break;
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const dd = String(d.getDate()).padStart(2, '0');
+        const dateSlash = `${y}/${m}/${dd}`;
+        const dateIso = `${y}-${m}-${dd}`;
+
+        // 週六只有補行上班日才需要記；國定假日不算漏記
+        if (i === 5 && !state.makeupWorkdays[dateSlash]) continue;
+        if (state.holidays[dateSlash]) continue;
+
+        const rec = state.records.find(r => r.date === dateSlash && (r.content || r.leaveType));
+        if (!rec) {
+          missingDays.push({
+            label: `${Number(m)}/${Number(dd)} (${weekdays[d.getDay()]})`,
+            iso: dateIso
+          });
+        }
+      }
+
+      banner.classList.remove('hidden');
+      if (missingDays.length === 0) {
+        banner.className = 'rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-2.5 shadow-sm flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-800 font-semibold';
+        banner.innerHTML = `<span>✅ 本週工作日（週一至今）已全數完成紀錄，保持得很好！</span>`;
+      } else {
+        banner.className = 'rounded-2xl border border-amber-200 bg-amber-50/80 px-4 py-3 shadow-sm flex flex-wrap items-center justify-between gap-2';
+        banner.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <span class="font-bold text-amber-900">📅 本週漏記提醒：尚有 ${missingDays.length} 天未填寫</span>
+            <div class="flex flex-wrap gap-1.5">
+              ${missingDays.map(d => `
+                <button type="button" onclick="jumpToDate('${d.iso}')" class="px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-amber-900 hover:bg-amber-100 font-semibold transition">
+                  補記 ${d.label}
+                </button>
+              `).join('')}
+            </div>
+          </div>`;
+      }
+    }
+
+    function jumpToDate(dateIso) {
+      document.getElementById('fDate').value = dateIso;
+      onDateChange();
+      document.getElementById('fContent').focus();
+      showToast(`已切換至 ${dateIso.replace(/-/g, '/')}，可直接補記`, 'info');
+    }
+
+    function copyPreviousWorkday() {
+      const dateIso = document.getElementById('fDate').value;
+      if (!dateIso) { showToast('請先選擇日期', 'error'); return; }
+      const targetSlash = dateIso.replace(/-/g, '/');
+
+      const prevRec = state.records
+        .filter(r => r.date && r.date < targetSlash && r.content && !r.leaveType)
+        .sort((a, b) => b.date.localeCompare(a.date) || b.rowNumber - a.rowNumber)[0];
+
+      if (!prevRec) {
+        showToast('找不到前一個工作日的紀錄可複製', 'error');
+        return;
+      }
+
+      document.getElementById('fDuty').value = prevRec.dutyCategory || '專業職類';
+      document.getElementById('fLeave').value = '';
+      document.getElementById('fHours').value = prevRec.hours !== '' && prevRec.hours !== undefined ? prevRec.hours : '';
+      document.getElementById('fStatus').value = 'V';
+      document.getElementById('fContent').value = prevRec.content || '';
+      document.getElementById('fResult').value = prevRec.result || '';
+      setHighlightUI(!!prevRec.highlight);
+
+      state.selectedCustomers = new Set((prevRec.customers || '').split(/[、,，]/).map(s => s.trim()).filter(s => s && s !== '-'));
+      state.selectedKpiTags = new Set((prevRec.kpiTags || '').split(/[、,，]/).map(s => s.trim()).filter(Boolean));
+      state.selectedEvalTags = new Set((prevRec.evalTags || '').split(/[、,，]/).map(s => s.trim()).filter(Boolean));
+      renderFormChips();
+
+      showToast(`📋 已帶入 ${prevRec.date} 的工作內容，修改後即可儲存！`, 'success');
+    }
+
+    // ==================== 表單互動邏輯 ====================
+    function renderFormChips() {
+      const cWrap = document.getElementById('customerChips');
+      cWrap.innerHTML = '';
+      state.settings.customers.forEach(c => {
+        const active = state.selectedCustomers.has(c);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `chip text-xs px-2.5 py-1.5 rounded-lg border font-medium ${active ? 'bg-blue-600 text-white border-blue-600 shadow-sm' : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300'}`;
+        btn.textContent = c;
+        btn.onclick = () => {
+          if (state.selectedCustomers.has(c)) state.selectedCustomers.delete(c);
+          else state.selectedCustomers.add(c);
+          renderFormChips();
+        };
+        cWrap.appendChild(btn);
+      });
+
+      const kWrap = document.getElementById('kpiChips');
+      kWrap.innerHTML = '';
+      state.settings.kpiTags.forEach(k => {
+        const active = state.selectedKpiTags.has(k);
+        const isProj = k.includes('專案');
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `chip text-xs px-2.5 py-1.5 rounded-lg border font-medium ${
+          active
+            ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+            : 'bg-white text-slate-700 border-slate-200 hover:border-slate-400'
+        }`;
+        btn.textContent = k;
+        btn.onclick = () => {
+          if (state.selectedKpiTags.has(k)) state.selectedKpiTags.delete(k);
+          else state.selectedKpiTags.add(k);
+          renderFormChips();
+        };
+        kWrap.appendChild(btn);
+      });
+
+      const eWrap = document.getElementById('evalChips');
+      eWrap.innerHTML = '';
+      EVAL_ITEMS.forEach(item => {
+        const active = state.selectedEvalTags.has(item);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `chip text-xs px-2.5 py-1.5 rounded-lg border font-medium ${active ? 'bg-blue-600 text-white border-blue-600 shadow-sm' : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300'}`;
+        btn.textContent = item;
+        btn.onclick = () => {
+          if (state.selectedEvalTags.has(item)) {
+            state.selectedEvalTags.delete(item);
+          } else {
+            state.selectedEvalTags.add(item);
+            setHighlightUI(true);
+          }
+          renderFormChips();
+        };
+        eWrap.appendChild(btn);
+      });
+
+      renderEvalDescriptions();
+      updateFoldSummaries();
+
+      const fltC = document.getElementById('fltCustomer');
+      const curFlt = fltC.value;
+      fltC.innerHTML = '<option value="">全部客戶</option>';
+      state.settings.customers.forEach(c => {
+        const opt = document.createElement('option');
+        opt.value = c;
+        opt.textContent = c;
+        if (c === curFlt) opt.selected = true;
+        fltC.appendChild(opt);
+      });
+    }
+
+    function renderEvalDescriptions() {
+      const box = document.getElementById('evalDescriptions');
+      if (!box) return;
+      const selected = Array.from(state.selectedEvalTags);
+      if (selected.length === 0) {
+        box.classList.add('hidden');
+        box.innerHTML = '';
+        return;
+      }
+
+      box.classList.remove('hidden');
+      box.innerHTML = selected.map(item => {
+        const info = EVAL_DEFINITIONS[item];
+        if (!info) return '';
+        return `
+          <div class="rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold text-amber-900">📖 ${esc(item)}：${esc(info.desc)}</span>
+              <button type="button" onclick="removeEvalTag('${item}')" class="text-amber-600 hover:text-amber-900 font-bold px-1" title="取消選取此標籤">✕</button>
+            </div>
+            <div class="text-amber-800"><span class="font-semibold">9–10分標準：</span>${esc(info.high)}</div>
+            <div class="text-slate-600"><span class="font-semibold text-slate-700">適用情境：</span>${esc(info.tip)}</div>
+          </div>`;
+      }).join('');
+    }
+
+    function removeEvalTag(item) {
+      state.selectedEvalTags.delete(item);
+      renderFormChips();
+    }
+
+    function addNewCustomer() {
+      const inp = document.getElementById('newCustomerInput');
+      const val = inp.value.trim();
+      if (!val) return;
+      if (!state.settings.customers.includes(val)) {
+        state.settings.customers.push(val);
+        syncSettingsToCloud();
+      }
+      state.selectedCustomers.add(val);
+      inp.value = '';
+      renderFormChips();
+      showToast(`已新增客戶「${val}」`, 'success');
+    }
+
+    function addNewKpiTag() {
+      const inp = document.getElementById('newKpiInput');
+      const val = inp.value.trim();
+      if (!val) return;
+      if (!state.settings.kpiTags.includes(val)) {
+        state.settings.kpiTags.push(val);
+        syncSettingsToCloud();
+      }
+      state.selectedKpiTags.add(val);
+      inp.value = '';
+      renderFormChips();
+      showToast(`已新增標籤「${val}」`, 'success');
+    }
+
+    function syncSettingsToCloud(successMsg) {
+      if (!IS_GAS) { if (successMsg) showToast(successMsg + '（離線預覽，未寫入雲端）', 'info'); return; }
+      google.script.run
+        .withSuccessHandler(() => { if (successMsg) showToast(successMsg, 'success'); })
+        .withFailureHandler(err => showToast('設定同步失敗：' + err.message, 'error'))
+        .saveSettings(state.settings);
+    }
+
+    function setHighlightUI(isOn) {
+      document.getElementById('fHighlight').checked = isOn;
+      document.getElementById('starVisual').textContent = isOn ? '⭐' : '☆';
+      const card = document.getElementById('entryCard');
+      if (isOn) card.classList.add('highlight-card');
+      else card.classList.remove('highlight-card');
+      updateFoldSummaries();
+    }
+
+    function toggleHighlightCheckbox() {
+      const cur = document.getElementById('fHighlight').checked;
+      setHighlightUI(!cur);
+    }
+
+    function onLeaveChange() {
+      const leave = document.getElementById('fLeave').value;
+      if (leave) {
+        document.getElementById('fResult').value = '-';
+        document.getElementById('fDuty').value = '';
+        if (!document.getElementById('fContent').value.trim()) {
+          const holidayName = state.holidays[document.getElementById('fDate').value.replace(/-/g, '/')];
+          document.getElementById('fContent').value = leave === '特休/休假' ? '休假'
+            : leave === '國定假日' ? (holidayName || '國定假日') : leave;
+        }
+      }
+    }
+
+    function applyStage(stage) {
+      const custs = Array.from(state.selectedCustomers).join('、');
+      if (stage === '日常行政流程') {
+        document.getElementById('fResult').value = custs ? `日常行政流程、${custs}` : '日常行政流程';
+      } else {
+        document.getElementById('fResult').value = custs ? `${custs}${stage}` : stage;
+      }
+    }
+
+    function applyPreset(type) {
+      state.selectedCustomers.clear();
+      state.selectedKpiTags.clear();
+      state.selectedEvalTags.clear();
+      setHighlightUI(false);
+
+      if (type === 'leave') {
+        document.getElementById('fLeave').value = '特休/休假';
+        document.getElementById('fDuty').value = '';
+        document.getElementById('fContent').value = '休假';
+        document.getElementById('fResult').value = '-';
+        document.getElementById('fHours').value = '';
+        document.getElementById('fStatus').value = 'V';
+      } else if (type === 'standby') {
+        document.getElementById('fLeave').value = '';
+        document.getElementById('fDuty').value = '其他';
+        document.getElementById('fContent').value = '待命';
+        document.getElementById('fResult').value = '';
+        document.getElementById('fStatus').value = 'V';
+      } else if (type === 'meeting') {
+        document.getElementById('fLeave').value = '';
+        document.getElementById('fDuty').value = '其他';
+        document.getElementById('fContent').value = '週會';
+        document.getElementById('fResult').value = '日常行政流程';
+        document.getElementById('fStatus').value = 'V';
+      } else if (type === 'trip') {
+        document.getElementById('fLeave').value = '';
+        document.getElementById('fDuty').value = '專業職類';
+        document.getElementById('fHours').value = '8';
+        document.getElementById('fContent').value = '出差';
+        document.getElementById('fResult').value = '現場處理';
+        document.getElementById('fStatus').value = 'V';
+      }
+      renderFormChips();
+    }
+
+    function onDateChange() {
+      updateWeekdayUI();
+      const dateIso = document.getElementById('fDate').value;
+      if (!dateIso) return;
+      const dateSlash = dateIso.replace(/-/g, '/');
+      const dayRecs = getFilledRecordsForDate(dateSlash);
+      const isNewMode = !document.getElementById('editingRowNumber').value;
+
+      // 新增模式下已輸入內容 → 只換日期、保留已打的字（避免先打字再改日期時內容被洗掉）
+      if (isNewMode && isFormDirty()) {
+        const badge = document.getElementById('editModeBadge');
+        badge.className = 'text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800';
+        badge.textContent = dayRecs.length
+          ? `✨ 新增 ${dateSlash} 第 ${dayRecs.length + 1} 筆（已保留輸入內容）`
+          : `✨ 新增 ${dateSlash}（已保留輸入內容）`;
+        badge.classList.remove('hidden');
+        renderSameDayPanel();
+        return;
+      }
+
+      if (dayRecs.length > 0) {
+        loadRecordIntoForm(dayRecs[0]);
+      } else {
+        resetForm(false);
+        renderSameDayPanel();
+      }
+    }
+
+    function loadRecordIntoForm(rec) {
+      document.getElementById('editingRowNumber').value = rec.rowNumber || '';
+      document.getElementById('editingOriginalDate').value = rec.date || '';
+      document.getElementById('fDate').value = rec.date.replace(/\//g, '-');
+      updateWeekdayUI();
+      document.getElementById('fDuty').value = rec.dutyCategory || '';
+      document.getElementById('fLeave').value = rec.leaveType || '';
+      document.getElementById('fHours').value = rec.hours !== '' && rec.hours !== undefined ? rec.hours : '';
+      document.getElementById('fStatus').value = rec.status || 'V';
+      document.getElementById('fContent').value = rec.content || '';
+      document.getElementById('fResult').value = rec.result || '';
+      setHighlightUI(!!rec.highlight);
+
+      state.selectedCustomers = new Set((rec.customers || '').split(/[、,，]/).map(s => s.trim()).filter(s => s && s !== '-'));
+      state.selectedKpiTags = new Set((rec.kpiTags || '').split(/[、,，]/).map(s => s.trim()).filter(Boolean));
+      state.selectedEvalTags = new Set((rec.evalTags || '').split(/[、,，]/).map(s => s.trim()).filter(Boolean));
+      renderFormChips();
+
+      const badge = document.getElementById('editModeBadge');
+      badge.className = 'text-xs font-semibold px-2.5 py-1 rounded-full bg-blue-100 text-blue-800';
+      badge.textContent = `編輯中：${rec.date}（第 ${rec.rowNumber} 列）`;
+      badge.classList.remove('hidden');
+
+      renderSameDayPanel();
+    }
+
+    function switchToNewRowMode() {
+      const dateIso = document.getElementById('fDate').value;
+      const dateSlash = dateIso ? dateIso.replace(/-/g, '/') : '';
+      document.getElementById('editingRowNumber').value = '';
+      document.getElementById('editingOriginalDate').value = '';
+      document.getElementById('fDuty').value = '專業職類';
+      document.getElementById('fLeave').value = '';
+      document.getElementById('fHours').value = '';
+      document.getElementById('fStatus').value = 'V';
+      document.getElementById('fContent').value = '';
+      document.getElementById('fResult').value = '';
+      state.selectedCustomers.clear();
+      state.selectedKpiTags.clear();
+      state.selectedEvalTags.clear();
+      setHighlightUI(false);
+      renderFormChips();
+
+      const badge = document.getElementById('editModeBadge');
+      badge.className = 'text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800';
+      badge.textContent = `✨ 新增同日下一筆：${dateSlash}`;
+      badge.classList.remove('hidden');
+
+      document.getElementById('btnDeleteRow').classList.add('hidden');
+      renderSameDayPanel();
+      document.getElementById('fContent').focus();
+      showToast('已切換為新增同日下一筆，儲存時將自動插入在該日期下方！', 'info');
+    }
+
+    function resetForm(clearDate) {
+      document.getElementById('editingRowNumber').value = '';
+      document.getElementById('editingOriginalDate').value = '';
+      if (clearDate) setTodayDate();
+      document.getElementById('fDuty').value = '專業職類';
+      document.getElementById('fLeave').value = '';
+      document.getElementById('fHours').value = '';
+      document.getElementById('fStatus').value = 'V';
+      document.getElementById('fContent').value = '';
+      document.getElementById('fResult').value = '';
+      setHighlightUI(false);
+      state.selectedCustomers.clear();
+      state.selectedKpiTags.clear();
+      state.selectedEvalTags.clear();
+      renderFormChips();
+
+      document.getElementById('editModeBadge').classList.add('hidden');
+      document.getElementById('btnDeleteRow').classList.add('hidden');
+      if (clearDate) onDateChange();
+    }
+
+    function submitForm() {
+      const dateIso = document.getElementById('fDate').value;
+      const content = document.getElementById('fContent').value.trim();
+      if (!dateIso) { showToast('請選擇日期', 'error'); return; }
+      if (!content) { showToast('請輸入工作內容', 'error'); return; }
+
+      const record = {
+        rowNumber: document.getElementById('editingRowNumber').value ? Number(document.getElementById('editingRowNumber').value) : null,
+        date: dateIso.replace(/-/g, '/'),
+        originalDate: document.getElementById('editingOriginalDate').value || '',
+        weekday: document.getElementById('fWeekday').textContent,
+        customers: Array.from(state.selectedCustomers).join('、') || '-',
+        kpiTags: Array.from(state.selectedKpiTags).join('、'),
+        evalTags: Array.from(state.selectedEvalTags).join('、'),
+        content: content,
+        status: document.getElementById('fStatus').value,
+        leaveType: document.getElementById('fLeave').value,
+        hours: document.getElementById('fHours').value,
+        result: document.getElementById('fResult').value.trim(),
+        dutyCategory: document.getElementById('fDuty').value,
+        highlight: document.getElementById('fHighlight').checked
+      };
+
+      if (!IS_GAS) {
+        if (record.rowNumber) {
+          const idx = state.records.findIndex(r => r.rowNumber === record.rowNumber);
+          if (idx !== -1) state.records[idx] = record;
+        } else {
+          record.rowNumber = state.records.length + 2;
+          state.records.push(record);
+        }
+        renderAllViews();
+        loadRecordIntoForm(record);
+        showToast('已暫存（離線預覽模式）', 'success');
+        return;
+      }
+
+      const btn = document.getElementById('btnSave');
+      btn.disabled = true;
+      btn.textContent = '⏳ 正在寫入 Google Sheet...';
+      setSyncStatus('loading', '⏳ 寫入中...');
+
+      google.script.run
+        .withSuccessHandler(res => {
+          btn.disabled = false;
+          btn.textContent = '☁️ 儲存並同步至 Google Sheet';
+          state.records = res.records || [];
+          renderAllViews();
+          const savedRec = state.records.find(r => r.rowNumber === res.rowNumber);
+          if (savedRec) loadRecordIntoForm(savedRec);
+          setSyncStatus('ok', `☁️ 已同步分頁：${state.activeSheet}`);
+          const msg = res.insertedNewRow
+            ? `✅ 已自動同日插列並儲存至第 ${res.rowNumber} 列！`
+            : `✅ 已成功儲存至第 ${res.rowNumber} 列！`;
+          showToast(msg, 'success');
+        })
+        .withFailureHandler(err => {
+          btn.disabled = false;
+          btn.textContent = '☁️ 儲存並同步至 Google Sheet';
+          handleBackendError('儲存失敗', err);
+        })
+        .saveRecord(state.activeSheet, record);
+    }
+
+    function confirmDeleteCurrent() {
+      const rowNum = Number(document.getElementById('editingRowNumber').value);
+      if (!rowNum) return;
+      const dateSlash = document.getElementById('editingOriginalDate').value ||
+        document.getElementById('fDate').value.replace(/-/g, '/');
+      const dayCount = getFilledRecordsForDate(dateSlash).length;
+
+      const confirmMsg = dayCount > 1
+        ? `此日期共有 ${dayCount} 筆紀錄，確定要刪除第 ${rowNum} 列這筆紀錄嗎？`
+        : `確定要清空 ${dateSlash}（第 ${rowNum} 列）的工作內容嗎？（日期欄位會保留）`;
+
+      if (!confirm(confirmMsg)) return;
+
+      if (!IS_GAS) {
+        state.records = state.records.filter(r => r.rowNumber !== rowNum);
+        onDateChange();
+        renderAllViews();
+        return;
+      }
+
+      setSyncStatus('loading', '⏳ 處理中...');
+      google.script.run
+        .withSuccessHandler(res => {
+          state.records = res.records || [];
+          onDateChange();
+          renderAllViews();
+          setSyncStatus('ok', `☁️ 已同步分頁：${state.activeSheet}`);
+          showToast(res.action === 'deleted' ? '已刪除該筆同日紀錄' : '已清空該日內容', 'success');
+        })
+        .withFailureHandler(err => handleBackendError('操作失敗', err))
+        .deleteRecord(state.activeSheet, rowNum, dateSlash);
+    }
+
+    // ==================== TAB 2: 流水帳與客戶履歷 ====================
+    function getFilteredRecords() {
+      const m = document.getElementById('fltMonth').value;
+      const c = document.getElementById('fltCustomer').value;
+      const d = document.getElementById('fltDuty').value;
+      const l = document.getElementById('fltLeave').value;
+      const kw = document.getElementById('fltKeyword').value.trim().toLowerCase();
+      const hlOnly = document.getElementById('fltHighlightOnly').checked;
+
+      return state.records.filter(r => {
+        if (!r.content && !r.leaveType) return false;
+        if (m && r.date.split('/')[1] !== m) return false;
+        if (c && !hasTag(r.customers, c)) return false;
+        if (d && r.dutyCategory !== d) return false;
+        if (l === 'WORK_ONLY' && r.leaveType) return false;
+        if (l === 'LEAVE_ONLY' && !r.leaveType) return false;
+        if (hlOnly && !r.highlight) return false;
+        if (kw) {
+          const hay = `${r.date} ${r.customers} ${r.content} ${r.result} ${r.kpiTags} ${r.evalTags}`.toLowerCase();
+          if (!hay.includes(kw)) return false;
+        }
+        return true;
+      }).sort((a, b) => b.date.localeCompare(a.date) || a.rowNumber - b.rowNumber);
+    }
+
+    function setLogViewMode(mode) {
+      state.logViewMode = mode;
+      document.getElementById('btnModeTable').className = mode === 'table'
+        ? 'px-3 py-1.5 rounded-lg bg-white text-blue-700 shadow-sm'
+        : 'px-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-900';
+      document.getElementById('btnModeTimeline').className = mode === 'timeline'
+        ? 'px-3 py-1.5 rounded-lg bg-white text-blue-700 shadow-sm'
+        : 'px-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-900';
+      renderLogs();
+    }
+
+    function renderLogs() {
+      const list = getFilteredRecords();
+      const uniqueDayCount = new Set(list.map(r => r.date)).size;
+      document.getElementById('logCountLabel').textContent = `共 ${list.length} 筆紀錄（涵蓋 ${uniqueDayCount} 天）`;
+
+      const tableWrap = document.getElementById('logsTableContainer');
+      const timeWrap = document.getElementById('logsTimelineContainer');
+
+      if (state.logViewMode === 'table') {
+        tableWrap.classList.remove('hidden');
+        timeWrap.classList.add('hidden');
+        const tbody = document.getElementById('logsTableBody');
+        if (list.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="7" class="p-8 text-center text-slate-400">沒有符合條件的紀錄</td></tr>';
+          return;
+        }
+        tbody.innerHTML = list.map(r => {
+          const tags = [
+            ...(r.kpiTags ? r.kpiTags.split('、').map(t => `<span class="inline-block px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[11px] font-medium">${esc(t)}</span>`) : []),
+            ...(r.evalTags ? r.evalTags.split('、').map(t => `<span class="inline-block px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 text-[11px] font-medium">${esc(t)}</span>`) : [])
+          ].join(' ');
+          return `
+            <tr class="hover:bg-slate-50 ${r.highlight ? 'bg-amber-50/40' : ''}">
+              <td class="p-3 text-center">
+                <button onclick="quickToggleStar(${r.rowNumber}, ${!r.highlight})" class="text-lg leading-none hover:scale-125 transition" title="切換考核亮點">${r.highlight ? '⭐' : '☆'}</button>
+              </td>
+              <td class="p-3 whitespace-nowrap font-mono text-xs text-slate-700">${esc(r.date)} <span class="text-slate-400">(${esc(r.weekday)})</span></td>
+              <td class="p-3 whitespace-nowrap font-semibold text-blue-700">${esc(r.customers || '-')}</td>
+              <td class="p-3 text-slate-800 whitespace-pre-wrap">${esc(r.content)}</td>
+              <td class="p-3 text-slate-600">${esc(r.result || '-')}</td>
+              <td class="p-3 space-y-1">
+                ${r.dutyCategory ? `<div class="text-[11px] text-slate-500 font-semibold">${esc(r.dutyCategory)}${r.hours ? ` · ${r.hours}H` : ''}</div>` : ''}
+                ${r.leaveType ? `<span class="inline-block px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 text-[11px] font-semibold">${esc(r.leaveType)}</span>` : ''}
+                <div class="flex flex-wrap gap-1">${tags}</div>
+              </td>
+              <td class="p-3 text-right whitespace-nowrap">
+                <button onclick="editFromTable(${r.rowNumber})" class="text-xs px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 font-semibold">編輯</button>
+              </td>
+            </tr>`;
+        }).join('');
+      } else {
+        tableWrap.classList.add('hidden');
+        timeWrap.classList.remove('hidden');
+        const groups = {};
+        list.forEach(r => {
+          const custs = (r.customers || '').split(/[、,，]/).map(s => s.trim()).filter(s => s && s !== '-');
+          const keys = custs.length ? custs : ['一般內部 / 未指定客戶'];
+          keys.forEach(k => {
+            if (!groups[k]) groups[k] = [];
+            groups[k].push(r);
+          });
+        });
+
+        const sortedKeys = Object.keys(groups).sort((a, b) => groups[b].length - groups[a].length);
+        if (sortedKeys.length === 0) {
+          timeWrap.innerHTML = '<div class="bg-white rounded-2xl p-8 text-center text-slate-400 border border-slate-200">沒有符合條件的紀錄</div>';
+          return;
+        }
+        timeWrap.innerHTML = sortedKeys.map(cust => `
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-2 mb-3">
+              <h3 class="font-bold text-slate-900 text-sm">🏢 ${esc(cust)}</h3>
+              <span class="text-xs px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-semibold">${groups[cust].length} 筆紀錄</span>
+            </div>
+            <div class="border-l-2 border-blue-200 ml-2 pl-4 space-y-3">
+              ${groups[cust].map(r => `
+                <div class="relative">
+                  <div class="w-2.5 h-2.5 rounded-full ${r.highlight ? 'bg-amber-500' : 'bg-blue-500'} absolute -left-[21px] top-1.5"></div>
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="text-xs font-mono font-bold text-slate-600">${esc(r.date)} (${esc(r.weekday)}) ${r.highlight ? '⭐' : ''}</span>
+                    <button onclick="editFromTable(${r.rowNumber})" class="text-[11px] text-blue-600 hover:underline">編輯</button>
+                  </div>
+                  <div class="text-sm text-slate-800 mt-0.5">${esc(r.content)}</div>
+                  ${r.result ? `<div class="text-xs text-emerald-700 mt-0.5">📌 ${esc(r.result)}</div>` : ''}
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `).join('');
+      }
+    }
+
+    function editFromTable(rowNumber) {
+      const rec = state.records.find(r => r.rowNumber === rowNumber);
+      if (!rec) return;
+      loadRecordIntoForm(rec);
+      switchTab('entry');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function quickToggleStar(rowNumber, newVal) {
+      const rec = state.records.find(r => r.rowNumber === rowNumber);
+      if (!rec) return;
+      rec.highlight = newVal;
+      renderAllViews();
+
+      if (!IS_GAS) return;
+      google.script.run
+        .withSuccessHandler(() => showToast(newVal ? '已加入 ⭐ 年度考核亮點' : '已取消 ⭐ 亮點', 'success'))
+        .withFailureHandler(err => {
+          rec.highlight = !newVal;
+          renderAllViews();
+          handleBackendError('亮點同步失敗', err);
+        })
+        .toggleHighlight(state.activeSheet, rowNumber, newVal, rec.date);
+    }
+
+    // ==================== AI 潤飾考核草稿 ====================
+    function toggleAiSettingsBox() {
+      document.getElementById('aiSettingsBox').classList.toggle('hidden');
+    }
+
+    function updateAiKeyStatusUI() {
+      const badge = document.getElementById('aiKeyStatusBadge');
+      if (state.hasAiKey) {
+        badge.className = 'text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+        badge.textContent = '✅ 已連線 Gemini API（網頁內直接生成）';
+      } else {
+        badge.className = 'text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-700';
+        badge.textContent = '未設定（使用一鍵複製 Prompt 模式）';
+      }
+    }
+
+    function saveAiKey() {
+      const key = document.getElementById('aiApiKeyInput').value.trim();
+      if (!key) { showToast('請輸入 Gemini API Key', 'error'); return; }
+      if (!IS_GAS) { showToast('請部署至 Apps Script 後再儲存 API Key', 'error'); return; }
+
+      google.script.run
+        .withSuccessHandler(res => {
+          state.hasAiKey = res.hasAiKey;
+          document.getElementById('aiApiKeyInput').value = '';
+          updateAiKeyStatusUI();
+          showToast('✅ Gemini API Key 已安全存於雲端，現在可直接網頁內潤飾！', 'success');
+        })
+        .withFailureHandler(err => showToast('儲存失敗：' + err.message, 'error'))
+        .saveAiApiKey(key);
+    }
+
+    function clearAiKey() {
+      if (!IS_GAS) return;
+      google.script.run
+        .withSuccessHandler(() => {
+          state.hasAiKey = false;
+          updateAiKeyStatusUI();
+          showToast('已清除 API Key，切換回一鍵複製 Prompt 模式', 'info');
+        })
+        .saveAiApiKey('');
+    }
+
+    function buildSingleItemEvidenceLines(item) {
+      const recs = state.records
+        .filter(r => hasTag(r.evalTags, item))
+        .sort((a, b) => a.date.localeCompare(b.date) || a.rowNumber - b.rowNumber);
+      return recs.map((r, i) =>
+        `${i + 1}. [${r.date}] ${r.customers && r.customers !== '-' ? r.customers + '：' : ''}${r.content}${r.result && r.result !== '-' ? '（' + r.result + '）' : ''}`
+      );
+    }
+
+    function polishEvalItem(item, cardIdx) {
+      const lines = buildSingleItemEvidenceLines(item);
+      if (lines.length === 0) {
+        showToast(`「${item}」目前尚無紀錄可潤飾`, 'error');
+        return;
+      }
+
+      const rawText = lines.join('\n');
+
+      if (!state.hasAiKey || !IS_GAS) {
+        const promptText = [
+          '請幫我將以下年度工作日誌原始紀錄，潤飾為可直接填入《間接人員績效評核表》「具體事實或意見說明」欄位的正式語句：',
+          '',
+          `【考核項目】：${item}`,
+          '【撰寫要求】：',
+          '1. 專業、客觀且具體（符合台灣電池能源產業工程師語境），字數控制在 60～130 字之間。',
+          '2. 保留具體客戶名稱、技術成果與跨單位價值，適合直接貼進 Word 評核表。',
+          '',
+          '【原始工作紀錄】：',
+          rawText
+        ].join('\n');
+        copyText(promptText, `✨ 已複製「${item}」AI 潤飾指令！直接貼給 Gemini 即可產出正式稿`);
+        return;
+      }
+
+      const btn = document.getElementById(`btn-ai-${cardIdx}`);
+      if (btn) { btn.disabled = true; btn.textContent = '⏳ 潤飾中...'; }
+
+      google.script.run
+        .withSuccessHandler(res => {
+          state.aiDrafts[item] = res.polished;
+          renderKpiView();
+          showToast(`✨ 「${item}」AI 潤飾完成！`, 'success');
+        })
+        .withFailureHandler(err => {
+          if (btn) { btn.disabled = false; btn.textContent = '✨ AI 潤飾'; }
+          showToast(err.message, 'error');
+        })
+        .polishWithGemini(item, rawText);
+    }
+
+    function copyAllEvalAiPrompt() {
+      const sections = [];
+      EVAL_ITEMS.forEach((item, idx) => {
+        const lines = buildSingleItemEvidenceLines(item);
+        if (lines.length > 0) {
+          sections.push(`### ${idx + 1}. ${item}\n${lines.join('\n')}`);
+        }
+      });
+
+      if (sections.length === 0) {
+        showToast('目前 10 項考核項目都還沒有標記紀錄喔！', 'error');
+        return;
+      }
+
+      const fullPrompt = [
+        '請擔任資深科技業人資與主管顧問，根據以下我整年度的工作日誌原始紀錄，幫我逐項潤飾為可直接填入《間接人員績效評核表》「具體事實或意見說明」欄位的正式文字。',
+        '',
+        '【撰寫要求】：',
+        '1. 每一項請濃縮成 60～120 字的精煉正式語句（符合台灣電池能源產業工程師語境），保留具體客戶名稱、技術突破與跨單位貢獻。',
+        '2. 請以「表格」或「逐項編號」呈現，方便我直接複製貼進 Word 評核表。',
+        '',
+        '【各考核項目原始紀錄】：',
+        sections.join('\n\n')
+      ].join('\n');
+
+      copyText(fullPrompt, `✨ 已複製全部 ${sections.length} 項的 AI 潤飾總指令！直接貼給 Gemini 即可一次產出整份考核稿`);
+    }
+
+    // ==================== TAB 3: 年度考核素材庫渲染 ====================
+    function loadExtrasToUI() {
+      const ex = state.settings.extras || {};
+      document.getElementById('exAbsent').value = ex.absentHours || 0;
+      document.getElementById('exLate').value = ex.lateCount || 0;
+      document.getElementById('exCommend').value = ex.commendation || 0;
+      document.getElementById('exMinorMerit').value = ex.minorMerit || 0;
+      document.getElementById('exMajorMerit').value = ex.majorMerit || 0;
+      document.getElementById('exAdmonish').value = ex.admonition || 0;
+      document.getElementById('exMinorDemerit').value = ex.minorDemerit || 0;
+      document.getElementById('exMajorDemerit').value = ex.majorDemerit || 0;
+      recalcAwardScore();
+    }
+
+    function recalcAwardScore() {
+      const g = id => Number(document.getElementById(id).value) || 0;
+      const score = g('exCommend') * 1 + g('exMinorMerit') * 3 + g('exMajorMerit') * 9
+                  - g('exAdmonish') * 1 - g('exMinorDemerit') * 3 - g('exMajorDemerit') * 9;
+      document.getElementById('statAwardScore').textContent = score > 0 ? `+${score}` : score;
+      updateAttendanceSum();
+    }
+
+    function saveExtrasToCloud() {
+      const g = id => Number(document.getElementById(id).value) || 0;
+      state.settings.extras = {
+        absentHours: g('exAbsent'),
+        lateCount: g('exLate'),
+        commendation: g('exCommend'),
+        minorMerit: g('exMinorMerit'),
+        majorMerit: g('exMajorMerit'),
+        admonition: g('exAdmonish'),
+        minorDemerit: g('exMinorDemerit'),
+        majorDemerit: g('exMajorDemerit')
+      };
+      recalcAwardScore();
+      syncSettingsToCloud('已將獎懲與出勤數據同步至雲端！');
+    }
+
+    function renderKpiView() {
+      // 1. 出勤統計（特休天數依日期去重）
+      let personalH = 0, sickH = 0;
+      const annualLeaveDates = new Set();
+      state.records.forEach(r => {
+        const lt = r.leaveType || '';
+        const h = Number(r.hours) || 8;
+        if (lt.includes('事假')) personalH += h;
+        else if (lt.includes('病假')) sickH += h;
+        else if (lt.includes('特休') || lt.includes('休假')) {
+          // 新年度分頁會把週末預填為「特休/休假」，需排除週六日，否則特休天數會多算約 104 天
+          // 國定假日若被記成「特休/休假」也不計入特休
+          if (r.date && !isWeekendDate(r.date) && !state.holidays[r.date]) annualLeaveDates.add(r.date);
+        }
+      });
+      document.getElementById('statPersonalLeave').textContent = personalH;
+      document.getElementById('statSickLeave').textContent = sickH;
+      document.getElementById('statAnnualLeave').textContent = annualLeaveDates.size;
+
+      // 2. KPI 月報表
+      const tags = state.settings.kpiTags;
+      const matrix = {};
+      tags.forEach(t => matrix[t] = new Array(12).fill(0));
+      state.records.forEach(r => {
+        if (!r.kpiTags || !r.date) return;
+        const mIdx = Number(r.date.split('/')[1]) - 1;
+        if (mIdx < 0 || mIdx > 11) return;
+        r.kpiTags.split(/[、,，]/).map(s => s.trim()).forEach(t => {
+          if (matrix[t] !== undefined) matrix[t][mIdx]++;
+        });
+      });
+
+      document.getElementById('kpiMatrixBody').innerHTML = tags.map(t => {
+        const arr = matrix[t];
+        const sum = arr.reduce((a, b) => a + b, 0);
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="p-2 text-left font-semibold text-slate-800 whitespace-nowrap">${esc(t)}</td>
+            ${arr.map(v => `<td class="p-2 ${v > 0 ? 'font-bold text-blue-700' : 'text-slate-300'}">${v}</td>`).join('')}
+            <td class="p-2 bg-blue-50/70 font-bold text-blue-900">${sum}</td>
+          </tr>`;
+      }).join('');
+
+      // 3. 十大考核項目覆蓋度與卡片
+      const evalMap = {};
+      EVAL_ITEMS.forEach(item => evalMap[item] = []);
+      state.records.forEach(r => {
+        if (!r.evalTags) return;
+        r.evalTags.split(/[、,，]/).map(s => s.trim()).forEach(t => {
+          if (evalMap[t]) evalMap[t].push(r);
+        });
+      });
+
+      document.getElementById('evalCoverageGrid').innerHTML = EVAL_ITEMS.map((item, idx) => {
+        const cnt = evalMap[item].length;
+        const empty = cnt === 0;
+        const sel = idx === state.kpiEvalIdx;
+        return `
+          <button type="button" onclick="selectEvalItem(${idx})" class="eval-row ${sel ? 'is-sel' : ''}">
+            <span class="text-slate-400 w-5 text-right">${idx + 1}.</span>
+            <span class="flex-1 text-left font-semibold truncate">${esc(item)}</span>
+            <span class="text-xs font-semibold ${empty ? 'text-amber-600' : 'text-emerald-600'}">${empty ? '⚠️ 缺佐證' : `✅ ${cnt} 筆`}</span>
+          </button>`;
+      }).join('');
+      const covered = EVAL_ITEMS.filter(i => evalMap[i].length).length;
+
+      document.getElementById('evalEvidenceCards').innerHTML = EVAL_ITEMS.map((item, idx) => {
+        const recs = evalMap[item].sort((a, b) => b.date.localeCompare(a.date) || a.rowNumber - b.rowNumber);
+        const aiDraft = state.aiDrafts[item] || '';
+        return `
+          <div class="rounded-xl border ${idx === state.kpiEvalIdx ? '' : 'hidden'} ${recs.length === 0 ? 'border-amber-200 bg-amber-50/30' : 'border-slate-200 bg-slate-50/50'} p-4 flex flex-col justify-between">
+            <div>
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                <div>
+                  <h4 class="text-sm font-bold text-slate-900">${idx + 1}. ${esc(item)} <span class="text-xs font-normal text-slate-500">(${recs.length}筆)</span></h4>
+                  <p class="text-[11px] text-slate-500 mt-0.5">${EVAL_DEFINITIONS[item] ? esc(EVAL_DEFINITIONS[item].desc) : ''}</p>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <button onclick="copyEvalEvidence('${item}')" class="text-[11px] px-2 py-1 rounded-lg bg-white border border-slate-300 hover:bg-blue-50 hover:text-blue-700 font-semibold">📋 原始條列</button>
+                  <button id="btn-ai-${idx}" onclick="polishEvalItem('${item}', ${idx})" class="text-[11px] px-2 py-1 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-semibold">✨ AI 潤飾</button>
+                </div>
+              </div>
+              ${recs.length === 0
+                ? '<div class="text-xs text-amber-700 py-2">目前尚無標記紀錄，建議平常遇到相關事蹟時勾選此標籤。</div>'
+                : `<ul class="space-y-1.5 text-xs text-slate-700">${recs.map(r => `
+                    <li class="bg-white p-2 rounded-lg border border-slate-100">
+                      <span class="font-mono text-slate-400">[${esc(r.date)}]</span>
+                      ${r.customers && r.customers !== '-' ? `<span class="font-bold text-blue-700">${esc(r.customers)}</span> ` : ''}
+                      <span>${esc(r.content)}</span>
+                      ${r.result && r.result !== '-' ? `<span class="text-emerald-700">（${esc(r.result)}）</span>` : ''}
+                    </li>`).join('')}</ul>`
+              }
+            </div>
+            ${aiDraft ? `
+              <div class="mt-3 p-3 rounded-xl bg-violet-50 border border-violet-200 space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] font-bold text-violet-900">✨ AI 潤飾正式草稿</span>
+                  <button onclick="copyAiDraft('${item}')" class="text-[11px] px-2 py-0.5 rounded bg-violet-600 text-white hover:bg-violet-700 font-semibold">📋 複製草稿</button>
+                </div>
+                <p class="text-xs text-slate-800 leading-relaxed whitespace-pre-wrap">${esc(aiDraft)}</p>
+              </div>
+            ` : ''}
+          </div>`;
+      }).join('');
+
+      // 4. 績效面談素材
+      const trainRecs = state.records.filter(isTrainingRecord).sort((a, b) => b.date.localeCompare(a.date) || a.rowNumber - b.rowNumber);
+
+      const hlRecs = state.records.filter(r => r.highlight)
+        .sort((a, b) => b.date.localeCompare(a.date) || a.rowNumber - b.rowNumber);
+
+      document.getElementById('interviewTrainingList').innerHTML = trainRecs.length
+        ? trainRecs.map(r => `<li class="p-2 rounded-lg bg-slate-50 border border-slate-100"><span class="font-mono text-slate-400">[${esc(r.date)}]</span> ${esc(r.content)}</li>`).join('')
+        : '<li class="text-slate-400">尚無訓練或稽核紀錄</li>';
+
+      document.getElementById('interviewHighlightList').innerHTML = hlRecs.length
+        ? hlRecs.map(r => `<li class="p-2 rounded-lg bg-amber-50/50 border border-amber-100"><span class="font-mono text-slate-400">[${esc(r.date)}]</span> ${r.customers && r.customers !== '-' ? `<b>${esc(r.customers)}</b>：` : ''}${esc(r.content)}</li>`).join('')
+        : '<li class="text-slate-400">尚無標記 ⭐ 亮點的紀錄</li>';
+
+      // 子分頁摘要
+      const kpiTotal = Object.values(matrix).reduce((a, arr) => a + arr.reduce((x, y) => x + y, 0), 0);
+      updateAttendanceSum();
+      document.getElementById('subSumKpi').textContent = `全年 ${kpiTotal} 筆標記`;
+      document.getElementById('subSumEval').textContent = `${covered} / 10 項有佐證`;
+      document.getElementById('subSumInterview').textContent = `亮點 ${hlRecs.length} 筆 · 訓練 ${trainRecs.length} 筆`;
+      document.getElementById('subSumEval').className = 'kpi-sub-sum ' + (covered < 10 ? 'text-amber-600' : 'text-emerald-600');
+      switchKpiSub(state.kpiSub);
+    }
+
+    function updateAttendanceSum() {
+      const t = id => document.getElementById(id).textContent;
+      document.getElementById('subSumAttendance').textContent =
+        `事假 ${t('statPersonalLeave')}H · 病假 ${t('statSickLeave')}H · 獎懲 ${t('statAwardScore')} 分`;
+    }
+
+    function switchKpiSub(name) {
+      state.kpiSub = name;
+      document.querySelectorAll('[data-sub-panel]').forEach(el => el.classList.toggle('hidden', el.dataset.subPanel !== name));
+      document.querySelectorAll('.kpi-sub').forEach(el => el.classList.toggle('is-active', el.dataset.sub === name));
+    }
+
+    function selectEvalItem(idx) {
+      state.kpiEvalIdx = idx;
+      renderKpiView();
+    }
+
+    function isTrainingRecord(r) {
+      return hasTag(r.evalTags, '知識與技能') || /上課|研討會|訓練|稽核|學習|課程|ISO/.test(r.content || '');
+    }
+
+    // Apps Script 網頁在 iframe 內執行，Clipboard API 可能被擋 → 失敗時改用 execCommand 備援
+    function copyText(txt, msg) {
+      const fallback = () => {
+        const ta = document.createElement('textarea');
+        ta.value = txt;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        let ok = false;
+        try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+        ta.remove();
+        if (ok) showToast(msg, 'success');
+        else showToast('瀏覽器不允許自動複製，請手動選取文字複製', 'error');
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(() => showToast(msg, 'success')).catch(fallback);
+      } else {
+        fallback();
+      }
+    }
+
+    function copyAiDraft(item) {
+      const txt = state.aiDrafts[item];
+      if (txt) copyText(txt, `已複製「${item}」AI 潤飾草稿！`);
+    }
+
+    function copyEvalEvidence(item) {
+      const lines = buildSingleItemEvidenceLines(item);
+      if (!lines.length) { showToast(`「${item}」目前無紀錄可複製`, 'error'); return; }
+      copyText(lines.join('\n'), `已複製「${item}」原始條列（${lines.length} 筆）！`);
+    }
+
+    function copyKpiMonthlyTable() {
+      const tags = state.settings.kpiTags;
+      const lines = ['KPI標籤\t1月\t2月\t3月\t4月\t5月\t6月\t7月\t8月\t9月\t10月\t11月\t12月\t合計'];
+      tags.forEach(t => {
+        const arr = new Array(12).fill(0);
+        state.records.forEach(r => {
+          if (hasTag(r.kpiTags, t) && r.date) {
+            const m = Number(r.date.split('/')[1]) - 1;
+            if (m >= 0 && m <= 11) arr[m]++;
+          }
+        });
+        lines.push(`${t}\t${arr.join('\t')}\t${arr.reduce((a, b) => a + b, 0)}`);
+      });
+      copyText(lines.join('\n'), '已複製 KPI 月報表（可直接貼入 Excel/Word）！');
+    }
+
+    function copyInterviewList(type) {
+      const list = type === 'training'
+        ? state.records.filter(isTrainingRecord)
+        : state.records.filter(r => r.highlight);
+      if (!list.length) { showToast('目前無紀錄可複製', 'error'); return; }
+      const txt = list.sort((a, b) => a.date.localeCompare(b.date) || a.rowNumber - b.rowNumber)
+        .map((r, i) => `${i + 1}. [${r.date}] ${r.customers && r.customers !== '-' ? r.customers + '：' : ''}${r.content}`)
+        .join('\n');
+      copyText(txt, '已複製面談素材清單！');
+    }
+
+    // ==================== TAB 4: 統計儀表板（v4 日期自動去重） ====================
+    function renderDashboard() {
+      const valid = state.records.filter(r => r.content && !r.leaveType);
+      const uniqueWorkDays = new Set(valid.map(r => r.date).filter(Boolean)).size;
+      const totalHours = valid.reduce((sum, r) => sum + (Number(r.hours) || 0), 0);
+      const trips = valid.filter(r => (r.content || '').includes('出差') || (r.result || '').includes('現場處理')).length;
+      const highlights = state.records.filter(r => r.highlight).length;
+
+      document.getElementById('dashWorkDays').textContent = uniqueWorkDays;
+      document.getElementById('dashWorkEntriesSub').textContent = `共 ${valid.length} 筆`;
+      document.getElementById('dashTotalHours').textContent = totalHours.toFixed(1).replace(/\.0$/, '');
+      document.getElementById('dashTrips').textContent = trips;
+      document.getElementById('dashHighlights').textContent = highlights;
+
+      // 客戶投入天數（依日期去重）
+      const custDateSets = {};
+      valid.forEach(r => {
+        (r.customers || '').split(/[、,，]/).map(s => s.trim()).filter(s => s && s !== '-').forEach(c => {
+          if (!custDateSets[c]) custDateSets[c] = new Set();
+          if (r.date) custDateSets[c].add(r.date);
+        });
+      });
+      const topCusts = Object.entries(custDateSets)
+        .map(([c, s]) => [c, s.size])
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 10);
+
+      drawChart('chartCustomers', 'bar', {
+        labels: topCusts.map(x => x[0]),
+        datasets: [{ label: '投入天數', data: topCusts.map(x => x[1]), backgroundColor: '#3b82f6', borderRadius: 6 }]
+      }, { indexAxis: 'y', plugins: { legend: { display: false } } });
+
+      // 職責分類（依筆數）
+      const dutyCounts = {};
+      valid.forEach(r => {
+        const d = r.dutyCategory || '未分類';
+        dutyCounts[d] = (dutyCounts[d] || 0) + 1;
+      });
+      drawChart('chartDuty', 'doughnut', {
+        labels: Object.keys(dutyCounts),
+        datasets: [{ data: Object.values(dutyCounts), backgroundColor: ['#2563eb', '#10b981', '#f59e0b', '#94a3b8', '#cbd5e1'] }]
+      });
+
+      // 每月趨勢（工作日數依日期去重）
+      const mWorkSets = Array.from({ length: 12 }, () => new Set());
+      const mTrip = new Array(12).fill(0);
+      valid.forEach(r => {
+        const m = Number((r.date || '').split('/')[1]) - 1;
+        if (m >= 0 && m <= 11) {
+          if (r.date) mWorkSets[m].add(r.date);
+          if ((r.content || '').includes('出差') || (r.result || '').includes('現場處理')) mTrip[m]++;
+        }
+      });
+      drawChart('chartMonthly', 'bar', {
+        labels: ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'],
+        datasets: [
+          { label: '工作天數（去重）', data: mWorkSets.map(s => s.size), backgroundColor: '#93c5fd', borderRadius: 4 },
+          { label: '出差/現場次數', data: mTrip, backgroundColor: '#10b981', borderRadius: 4 }
+        ]
+      });
+
+      const evalCounts = EVAL_ITEMS.map(item => state.records.filter(r => hasTag(r.evalTags, item)).length);
+      drawChart('chartEval', 'bar', {
+        labels: EVAL_ITEMS,
+        datasets: [{ label: '佐證筆數', data: evalCounts, backgroundColor: evalCounts.map(v => v === 0 ? '#fca5a5' : '#f59e0b'), borderRadius: 4 }]
+      }, { indexAxis: 'y', plugins: { legend: { display: false } } });
+    }
+
+    function drawChart(canvasId, type, data, extraOptions = {}) {
+      if (state.charts[canvasId]) state.charts[canvasId].destroy();
+      const ctx = document.getElementById(canvasId).getContext('2d');
+      state.charts[canvasId] = new Chart(ctx, {
+        type,
+        data,
+        options: Object.assign({ responsive: true, maintainAspectRatio: false }, extraOptions)
+      });
+    }
+
+    // ==== 聚焦式新手導覽引擎（spotlight-tour，原為 ES module，這裡改成全域物件）====
+    const SpotlightTour = (() => {
+      // 聚焦式新手導覽（spotlight tour）：畫面變暗、只亮出要介紹的地方，旁邊放說明卡，實際帶著走過各頁。
+      // 不依賴任何框架或套件。用法：
+      //   import { startTour, tourSeen, tourActive } from './spotlight-tour.js';
+      //   if (!tourSeen('myapp:onboarded')) startTour({ storageKey: 'myapp:onboarded', steps: [...] });
+      //
+      // 每一步 step：
+      //   title, text        說明卡的標題與內文（純文字，會自動跳脫）
+      //   icon               （選填）放在標題上方的 HTML，例如 <img>；只放自己寫的固定字串
+      //   target             （選填）要亮出來的元素 CSS selector；沒有就是置中的說明卡（歡迎、結尾用）
+      //   route              （選填）這步要切到的頁面；預設用 location.hash，可用 options.navigate 換成框架的路由
+      //   focus              （選填）目標很高時要改亮的子元素 selector（預設用 options.focusChild）
+      //
+      // options：
+      //   steps              步驟陣列（必填）
+      //   storageKey         記「看過了」的 localStorage key（必填，用專案自己的前綴）
+      //   skippable          是否顯示「略過」並允許 Esc 離開（預設 true）
+      //   labels             按鈕文字，預設 { skip:'略過', prev:'上一步', next:'下一步', done:'開始使用' }
+      //   finalAction        （選填）最後一步多一顆按鈕：{ label:'＋ 新增第一筆', run(){...} }，結束導覽後呼叫 run
+      //   navigate(route)    （選填）切頁函式，預設 route => { location.hash = route }
+      //   currentRoute()     （選填）目前頁面，預設 () => location.hash
+      //   returnTo           （選填）結束後回到哪頁；預設回到開始前的頁面。傳 false 就留在原地
+      //   demoRoutes         （選填）範例頁的 route 陣列；結束時若開始頁是範例頁，改回 options.home
+      //   home               （選填）預設 '#/'
+      //   headerSelector     （選填）固定在上方的頁首，捲動時避開它，預設 'header'
+      //   focusChild         （選填）目標太高時改亮的子元素，預設 '.head, h2, h3, header'
+      //   onEnd(reason)      （選填）結束時呼叫，reason 是 'done' | 'skip' | 'action'
+      const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+      let active = false;
+      const tourActive = () => active;
+      const tourSeen = (storageKey) => {
+        try { return localStorage.getItem(storageKey) === '1'; } catch { return false; }
+      };
+
+      // 換頁通常是非同步的：輪詢等目標出現，最多等 ms 毫秒
+      async function waitFor(sel, ms = 4000) {
+        const end = Date.now() + ms;
+        for (;;) {
+          const el = document.querySelector(sel);
+          if (el) return el;
+          if (Date.now() > end) return null;
+          await sleep(60);
+        }
+      }
+
+      function startTour(options) {
+        if (active) return;
+        const o = {
+          skippable: true,
+          navigate: (route) => { location.hash = route; },
+          currentRoute: () => location.hash,
+          home: '#/',
+          demoRoutes: [],
+          headerSelector: 'header',
+          focusChild: '.head, h2, h3, header',
+          ...options,
+          labels: { skip: '略過', prev: '上一步', next: '下一步', done: '開始使用', ...(options.labels || {}) },
+        };
+        const steps = o.steps;
+        if (!steps?.length) return;
+        active = true;
+        const startRoute = o.currentRoute() || o.home;
+
+        const $t = Object.assign(document.createElement('div'), { className: 'tour' });
+        $t.setAttribute('role', 'dialog');
+        $t.setAttribute('aria-modal', 'true');
+        $t.innerHTML = '<div class="tour-hole"></div><div class="tour-card" aria-live="polite"></div>';
+        document.body.append($t);
+        const $hole = $t.querySelector('.tour-hole');
+        const $card = $t.querySelector('.tour-card');
+        let i = 0;
+        let token = 0; // 快速連按時，舊的 show() 看到 token 變了就停
+        let target = null;
+
+        const draw = () => {
+          const s = steps[i];
+          const last = i === steps.length - 1;
+          const L = o.labels;
+          $card.innerHTML = `
+            <div class="tour-arrow"></div>
+            ${s.icon ? `<div class="tour-icon">${s.icon}</div>` : ''}
+            <h3>${esc(s.title)}</h3>
+            <p>${esc(s.text)}</p>
+            <div class="tour-foot">
+              <span class="tour-count">${i + 1} / ${steps.length}</span>
+              ${!last && o.skippable ? `<button type="button" class="tour-skip" data-t="skip">${esc(L.skip)}</button>` : ''}
+              ${i > 0 ? `<button type="button" class="tour-btn" data-t="prev">${esc(L.prev)}</button>` : ''}
+              ${last
+                ? `${o.finalAction ? `<button type="button" class="tour-btn" data-t="action">${esc(o.finalAction.label)}</button>` : ''}<button type="button" class="tour-btn tour-primary" data-t="done">${esc(L.done)}</button>`
+                : `<button type="button" class="tour-btn tour-primary" data-t="next">${esc(L.next)}</button>`}
+            </div>`;
+          $card.querySelector('[data-t=next], [data-t=done]')?.focus({ preventScroll: true });
+        };
+
+        // 依目標位置擺放亮框與說明卡：下方 → 上方 → 都放不下就貼畫面底部
+        const place = () => {
+          const s = steps[i];
+          if (s.target && !target?.isConnected) target = document.querySelector(s.target); // 頁面重畫後重抓
+          const vw = window.innerWidth;
+          const vh = window.innerHeight;
+          const cw = $card.offsetWidth;
+          const ch = $card.offsetHeight;
+          if (!s.target || !target) {
+            Object.assign($hole.style, { left: `${vw / 2}px`, top: `${vh / 2}px`, width: '0px', height: '0px' });
+            $hole.classList.add('none');
+            $card.className = 'tour-card center';
+            Object.assign($card.style, { left: `${(vw - cw) / 2}px`, top: `${Math.max(12, (vh - ch) / 2)}px` });
+            return;
+          }
+          $hole.classList.remove('none');
+          let el = target;
+          // 很高的區塊只亮出標題列，說明卡才放得下
+          if (el.getBoundingClientRect().height > vh * 0.45) el = el.querySelector(s.focus || o.focusChild) || el;
+          const r = el.getBoundingClientRect();
+          const pad = 6;
+          const box = { left: r.left - pad, top: r.top - pad, width: r.width + pad * 2, height: r.height + pad * 2 };
+          Object.assign($hole.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` });
+          const gap = 14;
+          const below = box.top + box.height + gap;
+          const above = box.top - gap - ch;
+          let top;
+          let side;
+          if (below + ch <= vh - 12) { top = below; side = 'below'; }
+          else if (above >= 12) { top = above; side = 'above'; }
+          else { top = Math.max(12, vh - ch - 12); side = 'over'; }
+          const left = Math.min(Math.max(12, r.left + r.width / 2 - cw / 2), vw - cw - 12);
+          $card.className = `tour-card ${side}`;
+          Object.assign($card.style, { left: `${left}px`, top: `${top}px` });
+          const $arrow = $card.querySelector('.tour-arrow');
+          if ($arrow) $arrow.style.left = `${Math.min(Math.max(16, r.left + r.width / 2 - left - 7), cw - 30)}px`;
+        };
+
+        const show = async (k) => {
+          i = k;
+          const mine = ++token;
+          const s = steps[i];
+          target = null;
+          draw();
+          place();
+          if (s.route && o.currentRoute() !== s.route) o.navigate(s.route);
+          if (s.target) {
+            const el = await waitFor(s.target);
+            if (mine !== token) return;
+            target = el;
+            if (!el) console.warn('[spotlight-tour] 找不到目標，改用置中說明卡：', s.target);
+            if (el) {
+              // 置中後說明卡放得下（上或下）就置中；否則把區塊貼齊頁首下方，讓說明卡接在下面（手機很常見）
+              const vh = window.innerHeight;
+              const r = el.getBoundingClientRect();
+              const h = Math.min(r.height, vh * 0.45);
+              const ch = $card.offsetHeight + 30;
+              const headH = (o.headerSelector && document.querySelector(o.headerSelector)?.getBoundingClientRect().bottom) || 0;
+              const fitsCentered = vh / 2 + h / 2 + ch <= vh || vh / 2 - h / 2 - ch >= headH;
+              if (fitsCentered) el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
+              else window.scrollTo({ top: Math.max(0, window.scrollY + r.top - headH - 16), behavior: 'smooth' });
+              await sleep(350);
+              if (mine !== token) return;
+            }
+          }
+          place();
+        };
+
+        const onMove = () => requestAnimationFrame(place);
+        const tick = setInterval(place, 400); // 頁面在背景重畫時跟著更新
+        const onKey = (e) => {
+          if (e.key === 'ArrowRight' && i < steps.length - 1) { e.preventDefault(); show(i + 1); }
+          if (e.key === 'ArrowLeft' && i > 0) { e.preventDefault(); show(i - 1); }
+          if (e.key === 'Escape' && o.skippable) finish('skip');
+        };
+        const finish = (reason) => {
+          token += 1;
+          active = false;
+          try { localStorage.setItem(o.storageKey, '1'); } catch { /* 無痕模式等情況 */ }
+          clearInterval(tick);
+          window.removeEventListener('resize', onMove);
+          window.removeEventListener('scroll', onMove, true);
+          document.removeEventListener('keydown', onKey, true);
+          $t.remove();
+          if (reason === 'action') { o.finalAction.run(); o.onEnd?.(reason); return; }
+          if (o.returnTo !== false) {
+            let back = o.returnTo || startRoute;
+            if (o.demoRoutes.includes(back)) back = o.home;
+            if (o.currentRoute() !== back) o.navigate(back);
+          }
+          o.onEnd?.(reason);
+        };
+        $t.addEventListener('click', (e) => {
+          const a = e.target.closest('[data-t]')?.dataset.t;
+          if (a === 'next') show(Math.min(i + 1, steps.length - 1));
+          if (a === 'prev') show(Math.max(i - 1, 0));
+          if (a === 'skip') finish('skip');
+          if (a === 'done') finish('done');
+          if (a === 'action') finish('action');
+        });
+        window.addEventListener('resize', onMove);
+        window.addEventListener('scroll', onMove, true);
+        document.addEventListener('keydown', onKey, true);
+        show(0);
+      }
+      return { startTour, tourSeen, tourActive };
+    })();
+
+    // ==================== 新手導覽 ====================
+    const TOUR_KEY = 'worklog-webapp:onboarded';
+    const TOUR_STEPS = [
+      {
+        title: '歡迎使用個人工作日誌',
+        text: '平常 10 秒隨手記，隨時回頭查客戶履歷，年底直接整理考核素材。花一分鐘帶你看一遍。',
+        icon: '<div style="width:44px;height:44px;margin:0 auto;border-radius:12px;background:#2563eb;color:#fff;font-weight:700;font-size:22px;display:flex;align-items:center;justify-content:center">誌</div>'
+      },
+      { route: 'entry', target: '[data-tour="header-tools"]', title: '年度分頁與同步',
+        text: '選擇要看的年度分頁；資料都寫在你的 Google Sheet，在別台裝置改過就按「🔄 同步」。跨年建立新分頁、匯出 Excel 收在「⋯ 更多」裡。' },
+      { route: 'entry', target: '[data-tour="presets"]', title: '一鍵快捷',
+        text: '休假、待命、週會、出差可一鍵帶入；連續處理同一件案子時，按「📋 複製前一日內容」再小改就好。' },
+      { route: 'entry', target: '[data-tour="date"]', title: '先選日期',
+        text: '切換日期會自動帶出那天已記的內容。同一天做了好幾件事，就按「➕ 新增同日下一筆」分開記。' },
+      { route: 'entry', target: '[data-tour="customers"]', title: '客戶 / 廠別',
+        text: '點選這筆工作是哪個客戶，可以複選。之後在流水帳可以依客戶篩選，或看單一客戶的完整處理時間軸。' },
+      { route: 'entry', target: '#secBasic', title: '出勤與時數',
+        text: '職責、請假類型、時數、完成狀態平常收起來，標題旁會顯示目前的值；要改再點開。' },
+      { route: 'entry', target: '#secTags', title: '標籤與年度考核',
+        text: '點開可以設定 ⭐ 考核亮點、KPI 標籤，以及對應評核表 10 個項目的考核標籤，年底依項目自動整理佐證。' },
+      { route: 'entry', target: '#btnSave', title: '儲存',
+        text: '按下（或按 Ctrl + S）才會寫入 Google Sheet。同一天的第二筆會自動插在那個日期下方，保持順序整齊。' },
+      { route: 'logs', target: '[data-tour="log-filters"]', title: '流水帳與客戶履歷',
+        text: '依月份、客戶、關鍵字篩選所有紀錄；切到「客戶履歷時間軸」可以看單一客戶的完整處理過程。' },
+      { route: 'kpi', target: '[data-tour="kpi-subtabs"]', title: '年度考核素材庫',
+        text: '依評核表分成四塊：出勤與獎懲、KPI 月報表、十大考核項目、面談素材，每塊標題下會顯示目前的統計。十大項目點左邊清單就能看該項佐證，一鍵複製或用 AI 潤飾。' },
+      { route: 'dashboard', target: '[data-tour="dash-stats"]', title: '統計儀表板',
+        text: '工作天數、累計工時、出差次數與各種圖表，掌握全年投入。' },
+      { route: 'entry', target: '#moreMenuWrap', title: '隨時可以重看',
+        text: '之後想再看一次，按右上角「⋯ 更多」→「重看新手導覽」就好。開始記錄吧！' }
+    ];
+
+    function currentTabName() {
+      const el = document.querySelector('.tab-btn.tab-active');
+      return el ? el.id.replace('tab-', '') : 'entry';
+    }
+
+    function startAppTour() {
+      SpotlightTour.startTour({
+        storageKey: TOUR_KEY,
+        steps: TOUR_STEPS,
+        navigate: name => { switchTab(name); window.scrollTo({ top: 0 }); },
+        currentRoute: currentTabName,
+        home: 'entry',
+        onEnd: () => {
+          if (IS_GAS) google.script.run.withFailureHandler(() => {}).markTourSeen();
+        }
+      });
+    }
+
+    // 第一次進站（這個瀏覽器沒記錄、雲端也沒記錄）才自動開始
+    function maybeStartTour(seenInCloud) {
+      if (seenInCloud || SpotlightTour.tourSeen(TOUR_KEY)) return;
+      setTimeout(startAppTour, 400);
+    }
+
+    // ==================== 匯出 Excel 與分頁切換 ====================
+    function exportExcel() {
+      const rows = state.records.map(r => ({
+        '日期': r.date,
+        '星期': r.weekday,
+        '客戶/廠別': r.customers || '-',
+        '案件類型/KPI標籤': r.kpiTags || '',
+        '一般項目考核標籤': r.evalTags || '',
+        '工作內容': r.content || '',
+        '完成/未完成': r.status || 'V',
+        '請假/出勤類型': r.leaveType || '',
+        '時數': r.hours === '' ? '' : r.hours,
+        '成果/佐證說明': r.result || '',
+        '職責分類': r.dutyCategory || '',
+        '考核亮點': r.highlight ? '⭐' : ''
+      }));
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, state.activeSheet || '工作日誌');
+      const today = localDateIso();
+      XLSX.writeFile(wb, `工作日誌_${state.activeSheet || '匯出'}_${today}.xlsx`);
+      showToast('已匯出 Excel 檔案！', 'success');
+    }
+
+    function switchTab(name) {
+      document.querySelectorAll('.tab-view').forEach(el => el.classList.add('hidden'));
+      document.getElementById('view-' + name).classList.remove('hidden');
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.classList.remove('tab-active');
+        btn.classList.add('text-slate-500');
+      });
+      const activeBtn = document.getElementById('tab-' + name);
+      activeBtn.classList.add('tab-active');
+      activeBtn.classList.remove('text-slate-500');
+
+      if (name === 'logs') renderLogs();
+      if (name === 'kpi') renderKpiView();
+      if (name === 'dashboard') renderDashboard();
+    }
+
+    function renderAllViews() {
+      renderMissingWeekBanner();
+      renderSameDayPanel();
+      renderLogs();
+      renderKpiView();
+      if (!document.getElementById('view-dashboard').classList.contains('hidden')) {
+        renderDashboard();
+      }
+    }
+
+    function esc(str) {
+      return String(str || '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+  
+    // ===== v4.6：更多選單、收合摘要、Ctrl+S =====
+    function toggleMoreMenu(e) { e.stopPropagation(); document.getElementById('moreMenu').classList.toggle('hidden'); }
+    function closeMoreMenu() { document.getElementById('moreMenu').classList.add('hidden'); }
+    document.addEventListener('click', e => { if (!e.target.closest('#moreMenuWrap')) closeMoreMenu(); });
+    function updateFoldSummaries() {
+      const v = id => document.getElementById(id).value;
+      const basic = [v('fDuty') || '無職責', v('fLeave') || '正常出勤', v('fHours') ? v('fHours') + 'H' : '未填時數', v('fStatus')];
+      document.getElementById('sumBasic').textContent = basic.join(' · ');
+      const tags = [];
+      if (document.getElementById('fHighlight').checked) tags.push('⭐ 亮點');
+      state.selectedKpiTags.forEach(t => tags.push(t));
+      state.selectedEvalTags.forEach(t => tags.push(t));
+      document.getElementById('sumTags').textContent = tags.length ? tags.join('、') : '未選標籤';
+    }
+    // 表單內任何輸入、點選後更新收合區摘要（程式帶入資料時由 setHighlightUI / renderFormChips 觸發）
+    ['input', 'change', 'click'].forEach(ev =>
+      document.getElementById('entryCard').addEventListener(ev, () => setTimeout(updateFoldSummaries, 0)));
+    document.addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && !document.getElementById('view-entry').classList.contains('hidden')) {
+        e.preventDefault(); submitForm();
+      }
+    });
+</script>
+</body>
+</html>
