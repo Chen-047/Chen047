@@ -28,7 +28,7 @@ export async function openExport(festivalId) {
     .sort((a, b) => (a.check_in || '9999').localeCompare(b.check_in || '9999'));
   const transports = transportsAll.filter((r) => r.festival_id === festivalId)
     .sort((a, b) => (a.depart_at || '9999').localeCompare(b.depart_at || '9999'));
-  await prefetchFares(transports); // 台鐵／捷運票價、開車國道里程（查過的會直接用快取）
+  await prefetchFares(transports, f?.city); // 台鐵／捷運票價、開車國道里程（查過的會直接用快取）
 
   // 費用項目：每筆可切換「平分」或「每人各付」
   const items = [

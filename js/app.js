@@ -4,7 +4,7 @@ import { TABLES, optionLabel, typeLabel, parkingUrl, driveUrl, parkingList, park
 import { openExport } from './export.js';
 import { openLodgingSearch } from './lodging-search.js';
 import { openTransitSearch } from './transit-search.js';
-import { costText, costDetail, prefetchFares, fuelMissing, loadVehicle, myVehicle, fuelPriceInfo, FUEL_LABEL, loadFuelPrice } from './fares.js';
+import { costText, costDetail, prefetchFares, fuelMissing, routeNote, loadVehicle, myVehicle, fuelPriceInfo, FUEL_LABEL, loadFuelPrice } from './fares.js';
 import { openFoodSearch, foodMapUrl } from './food-search.js';
 import { openOnboarding, onboardingSeen, tourActive } from './onboarding.js';
 import { initTheme } from './theme.js';
@@ -184,7 +184,7 @@ async function viewFestivalDetail(id) {
   const mine = (rows) => rows.filter((r) => r.festival_id === id);
   // 台鐵／捷運票價、開車國道里程在背景查，查到後重畫這頁
   const here = location.hash;
-  prefetchFares(mine(transports)).then((changed) => { if (changed && location.hash === here) render(); });
+  prefetchFares(mine(transports), f.city).then((changed) => { if (changed && location.hash === here) render(); });
   return detailHtml(f, { records: mine(records), lodgings: mine(lodgings), transports: mine(transports), foods: mine(foods), subs: mine(subs) });
 }
 
@@ -256,8 +256,17 @@ const transportRow = (r) => `<div><b>${esc(opt('transports', 'direction', r.dire
   ${['hsr', 'train'].includes(r.mode) ? `<button class="small" data-action="find-transit" data-id="${esc(r.festival_id)}" data-record="${esc(r.id)}">🔍 查時刻</button>` : ''}
   <div class="muted">${esc(fmtDate(r.depart_at))}・${esc(r.from_place || '?')} → ${esc(r.to_place || '?')}${costText(r) ? `・<span ${costDetail(r) ? `title="${esc(costDetail(r))}"` : ''}>${esc(costText(r))}</span>` : ''} ${link(r.booking_url, '訂票頁')}</div>
   ${fuelMissing(r) ? '<div class="muted">⛽ 到 <a href="#/settings">設定 → 我的車</a> 填油耗，就能自動試算油錢</div>' : ''}
+  ${routeHint(r)}
   ${r.mode === 'car' && parkingText(r.parking_place) ? `<div class="muted">🅿️ 停車：${esc(parkingText(r.parking_place))}</div>` : ''}
   ${r.mode === 'car' ? driveLinks(r) : ''}</div>`;
+// 開車：地點查不到確切位置時的提示（用縣市估算，或完全找不到）
+const routeHint = (r) => {
+  const n = routeNote(r);
+  if (!n) return '';
+  return n.note
+    ? `<div class="muted">📍 ${esc(n.note)}，油錢、ETC 可能不準；地點可改填地址</div>`
+    : `<div class="muted">📍 ${esc(n.error || '找不到地點')}，油錢、ETC 無法試算；請改填地址或在前面加上縣市</div>`;
+};
 // 開車：Google 地圖路線連結（有填停車場時，每個停車場各給一條直接開過去的路線；多個時標首選／備案）
 const driveLinks = (r) => {
   const from = String(r.from_place || '').trim(), to = String(r.to_place || '').trim();
