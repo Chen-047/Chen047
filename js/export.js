@@ -119,28 +119,28 @@ function card(f, lodgings, transports, state, subs) {
     <div class="ec-head">
       <div class="ec-brand"><img src="icons/favicon-64.png" alt="" width="22" height="22">人生紀錄・行程表</div>
       <h1>${esc(f.name)}</h1>
-      <p>📅 ${esc(range)}${place ? `　📍 ${esc(place)}` : ''}</p>
-      <p>👥 共 ${c.people} 人（我${state.friends ? ` + 朋友 ${state.friends} 人` : ''}）</p>
+      <p>${esc(range)}${place ? `・${esc(place)}` : ''}</p>
+      <p>共 ${c.people} 人（我${state.friends ? ` + 朋友 ${state.friends} 人` : ''}）</p>
     </div>
-    ${subs.length ? `<h2>🎟️ 小活動</h2>
+    ${subs.length ? `<h2>小活動</h2>
     ${subs.map((r) => `<div class="ec-item">
       <b>${esc(r.name)}</b>（${esc(typeLabel('sub_events', 'kind', r))}）
       <div>${esc(fmtDT(r.start_at) || '時間未定')}　${esc(String(r.place || '').trim() || '主活動場地')}${Number(r.price) > 0 ? `　每人 ${money(r.price)}` : ''}</div>
     </div>`).join('')}` : ''}
-    <h2>🏨 住房</h2>
+    <h2>住房</h2>
     ${lodgings.length ? lodgings.map((r) => `<div class="ec-item">
       <b>${esc(r.name)}</b>（${esc(opt('lodgings', 'status', r.status))}）
       <div>${esc(r.check_in || '?')} 入住 → ${esc(r.check_out || '?')} 退房${r.price ? `　${money(r.price)}` : ''}</div>
       ${r.address ? `<div class="ec-sub">${esc(r.address)}</div>` : ''}
       ${r.cancel_deadline ? `<div class="ec-sub">免費取消至 ${esc(r.cancel_deadline)}</div>` : ''}
     </div>`).join('') : '<p class="ec-sub">尚未規劃</p>'}
-    <h2>🚄 交通</h2>
+    <h2>交通</h2>
     ${transports.length ? transports.map((r) => `<div class="ec-item">
       <b>${esc(opt('transports', 'direction', r.direction))}・${esc(typeLabel('transports', 'mode', r))}</b>（${esc(opt('transports', 'status', r.status))}）
       <div>${esc(fmtDT(r.depart_at) || '時間未定')}　${esc(r.from_place || '?')} → ${esc(r.to_place || '?')}　${esc(costText(r, money))}</div>
-      ${r.mode === 'car' && parkingText(r.parking_place) ? `<div class="ec-sub">🅿️ 停車：${esc(parkingText(r.parking_place))}</div>` : ''}
+      ${r.mode === 'car' && parkingText(r.parking_place) ? `<div class="ec-sub">停車：${esc(parkingText(r.parking_place))}</div>` : ''}
     </div>`).join('') : '<p class="ec-sub">尚未規劃</p>'}
-    <h2>💰 費用分攤</h2>
+    <h2>費用分攤</h2>
     ${c.rows.length ? `<table>
       <thead><tr><th>項目</th><th>金額</th><th>算法</th><th>每人</th></tr></thead>
       <tbody>${c.rows.map((r) => `<tr><td>${esc(r.label)}</td><td>${money(r.price)}</td>

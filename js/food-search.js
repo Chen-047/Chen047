@@ -25,9 +25,9 @@ async function centers(festivalId) {
   const [f, lodgings] = await Promise.all([store.get('festivals', festivalId), store.list('lodgings')]);
   const venue = [f.city, f.venue].filter(Boolean).join(' ');
   return [
-    ...(venue ? [{ label: `🎪 活動場地：${venue}`, place: venue }] : []),
+    ...(venue ? [{ label: `活動場地：${venue}`, place: venue }] : []),
     ...lodgings.filter((r) => r.festival_id === festivalId && r.status !== 'cancelled')
-      .map((r) => ({ label: `🏨 住房：${r.name}`, place: r.address || r.name })),
+      .map((r) => ({ label: `住房：${r.name}`, place: r.address || r.name })),
   ];
 }
 
@@ -35,12 +35,12 @@ async function centers(festivalId) {
 export async function openFoodSearch(festivalId, place, onAdd) {
   const f = await store.get('festivals', festivalId);
   const list = await centers(festivalId);
-  if (place && !list.some((c) => c.place === place)) list.unshift({ label: `📍 ${place}`, place });
+  if (place && !list.some((c) => c.place === place)) list.unshift({ label: `${place}`, place });
   const sel = Math.max(0, list.findIndex((c) => c.place === place));
 
   $dialog.innerHTML = `
     <form class="export-wrap" onsubmit="return false">
-      <h2>🍜 附近美食：${esc(f.name)}</h2>
+      <h2>附近美食：${esc(f.name)}</h2>
       <p class="muted">點類別會在新分頁打開 Google 地圖，可看評分、照片與營業時間。看到想吃的店，回來按「＋ 記下一間」。</p>
       ${list.length
         ? `<label class="field"><span>搜尋哪裡附近</span><select data-x="center">${list.map((c, i) => `<option value="${i}" ${i === sel ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label>
