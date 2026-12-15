@@ -1,5 +1,5 @@
 // 新手導覽（聚焦式）：畫面變暗、只亮出要介紹的地方，旁邊放說明卡，實際帶著走過各頁
-// 第一次進站自動開始；之後可從右上角「❔ 使用說明」或設定頁重看。隨時可以按「略過」
+// 第一次進站自動開始；之後可從右上角「使用說明」或設定頁重看。隨時可以按「略過」
 // 只記在這個瀏覽器（localStorage），換裝置或清除瀏覽資料會再出現一次
 const SEEN_KEY = 'pmp001:onboarded';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -29,15 +29,15 @@ const STEPS = [
   },
   {
     route: 'detail', target: '[data-section="lodgings"]', title: '住房',
-    text: '按「🔍 找住房」輸入預算、人數、房型，一鍵打開各訂房網站；住房旁邊還有 🅿️ 附近停車場、🍜 附近美食。只提供連結，不處理付款。',
+    text: '按「找住房」輸入預算、人數、房型，一鍵打開各訂房網站；住房旁邊還有「附近停車場」「附近美食」。只提供連結，不處理付款。',
   },
   {
     route: 'detail', target: '[data-section="transports"]', title: '交通',
-    text: '「🚄 查時刻表」查高鐵／台鐵班次，記下就存成交通；大眾運輸填站名或城市，票價會自動試算。開車目的地填到達的店名或地址，會算油錢和 ETC，選「去回程」算兩趟；停車場可以填多個，第一個是首選、其他當備案。',
+    text: '「查時刻表」查高鐵／台鐵班次，記下就存成交通；大眾運輸填站名或城市，票價會自動試算。開車目的地填到達的店名或地址，會算油錢和 ETC，選「去回程」算兩趟；停車場可以填多個，第一個是首選、其他當備案。',
   },
   {
     route: 'detail', target: '[data-section="foods"]', title: '美食',
-    text: '「🍜 附近美食」搜尋場地或住房附近的店，喜歡就記下來；填了每人預算會列入匯出。',
+    text: '「附近美食」搜尋場地或住房附近的店，喜歡就記下來；填了每人預算會列入匯出。',
   },
   {
     route: 'detail', target: '[data-action="export-trip"]', title: '匯出行程、分攤費用',
@@ -105,7 +105,7 @@ export function openOnboarding({ hasData = false, detailHash = '#/tour-demo', on
         ${last ? '' : '<button type="button" class="tour-skip" data-t="skip">略過</button>'}
         ${i > 0 ? '<button type="button" data-t="prev">上一步</button>' : ''}
         ${last
-          ? `${!hasData && onNewFestival ? '<button type="button" data-t="new">＋ 新增第一個活動</button>' : ''}<button type="button" class="primary" data-t="done">開始使用</button>`
+          ? `${!hasData && onNewFestival ? '<button type="button" data-t="new">新增第一個活動</button>' : ''}<button type="button" class="primary" data-t="done">開始使用</button>`
           : '<button type="button" class="primary" data-t="next">下一步</button>'}
       </div>`;
     $card.querySelector('[data-t=next], [data-t=done]')?.focus({ preventScroll: true });

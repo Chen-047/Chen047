@@ -89,9 +89,9 @@ const total = (fare, people, n = 1) => `${n > 1 ? `單程 ${money(fare)}，來�
 function fareLine(v, r) {
   if (v.mode === 'hsr') {
     const fare = hsrFare(r.fromSt, r.toSt);
-    return fare ? `<p>💰 標準車廂對號座全票 ${total(fare, v.people, tripsOf(v))}</p>` : '';
+    return fare ? `<p>標準車廂對號座全票 ${total(fare, v.people, tripsOf(v))}</p>` : '';
   }
-  return r.fromSt && r.toSt ? '<p class="muted" data-x="fare">💰 查詢台鐵票價中…</p>' : '';
+  return r.fromSt && r.toSt ? '<p class="muted" data-x="fare">查詢台鐵票價中…</p>' : '';
 }
 // 台鐵票價（TDX）：查到後填進畫面；回傳標準票價（自強號）
 async function fillTrainFare($box, v, r) {
@@ -101,8 +101,8 @@ async function fillTrainFare($box, v, r) {
   if (!el.isConnected) return f?.price ?? null;
   el.classList.toggle('muted', !f);
   el.innerHTML = f
-    ? `💰 ${esc(f.label)}全票 ${total(f.price, v.people, tripsOf(v))}${f.options.length > 1 ? `<br><small class="muted">其他車種：${f.options.slice(1).map((o) => `${esc(o.label)} ${money(o.price)}`).join('、')}</small>` : ''}`
-    : '💰 查不到台鐵票價（站名需為台鐵站，例如 台北、新竹），可在台鐵官網查詢後填入費用。';
+    ? `${esc(f.label)}全票 ${total(f.price, v.people, tripsOf(v))}${f.options.length > 1 ? `<br><small class="muted">其他車種：${f.options.slice(1).map((o) => `${esc(o.label)} ${money(o.price)}`).join('、')}</small>` : ''}`
+    : '查不到台鐵票價（站名需為台鐵站，例如 台北、新竹），可在台鐵官網查詢後填入費用。';
   return f?.price ?? null;
 }
 
@@ -133,7 +133,7 @@ export async function openTransitSearch(festivalId, { record, onSave } = {}) {
 
   $dialog.innerHTML = `
     <form class="export-wrap" onsubmit="return false">
-      <h2>🚄 查時刻表：${esc(f.name)}</h2>
+      <h2>查時刻表：${esc(f.name)}</h2>
       <p class="muted">產生時刻表與路線查詢連結，點了會開新分頁。這裡不處理任何訂票付款。</p>
       <div class="search-grid">
         <label class="field"><span>交通方式</span><select name="mode"><option value="hsr" ${v0.mode === 'hsr' ? 'selected' : ''}>高鐵</option><option value="train" ${v0.mode === 'train' ? 'selected' : ''}>台鐵</option></select></label>
@@ -150,7 +150,7 @@ export async function openTransitSearch(festivalId, { record, onSave } = {}) {
       <h3 class="search-h">路線規劃（自動帶入起訖點）</h3>
       <div class="search-links" data-x="links"></div>
       <h3 class="search-h">時刻表與捷運官網 <small class="muted">（開啟後在網站上輸入條件）</small></h3>
-      <div class="copy-row"><code data-x="cond"></code><button type="button" class="small" data-x="copy">📋 複製查詢條件</button></div>
+      <div class="copy-row"><code data-x="cond"></code><button type="button" class="small" data-x="copy">複製查詢條件</button></div>
       <div class="search-links" data-x="manual"></div>
       <div class="actions-bar">
         <button type="button" data-x="close">關閉</button>
@@ -170,7 +170,7 @@ export async function openTransitSearch(festivalId, { record, onSave } = {}) {
     $form.querySelector('[data-x=fromSt]').placeholder = guessStation(v.mode, v.from) || '請填站名';
     $form.querySelector('[data-x=toSt]').placeholder = guessStation(v.mode, v.to) || '請填站名';
     $dialog.querySelector('[data-x=summary]').innerHTML = `
-      <p>${v.mode === 'hsr' ? '🚄 高鐵' : '🚆 台鐵'}：<b>${esc(r.fromSt || '?')}</b> → <b>${esc(r.toSt || '?')}</b>${v.date ? `　📅 ${esc(v.date)}${v.time ? ` ${esc(v.time)} 後` : ''}` : ''}　👥 ${v.people} 人</p>
+      <p>${v.mode === 'hsr' ? '高鐵' : '台鐵'}：<b>${esc(r.fromSt || '?')}</b> → <b>${esc(r.toSt || '?')}</b>${v.date ? `　${esc(v.date)}${v.time ? ` ${esc(v.time)} 後` : ''}` : ''}　${v.people} 人</p>
       ${fareLine(v, r)}
       ${r.warn.map((w) => `<p class="error">${esc(w)}</p>`).join('')}`;
     if (v.mode === 'train') fillTrainFare($dialog.querySelector('[data-x=summary]'), v, r);
@@ -194,7 +194,7 @@ export async function openTransitSearch(festivalId, { record, onSave } = {}) {
     const x = btn?.dataset.x;
     if (x === 'close') $dialog.close();
     if (x === 'copy') {
-      const done = (ok) => { btn.textContent = ok ? '✅ 已複製' : '請手動選取複製'; setTimeout(() => { btn.textContent = '📋 複製查詢條件'; }, 1500); };
+      const done = (ok) => { btn.textContent = ok ? '已複製' : '請手動選取複製'; setTimeout(() => { btn.textContent = '複製查詢條件'; }, 1500); };
       (navigator.clipboard?.writeText($dialog.querySelector('[data-x=cond]').textContent) || Promise.reject()).then(() => done(true), () => done(false));
     }
     if (x === 'save') {

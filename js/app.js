@@ -8,6 +8,7 @@ import { costText, costDetail, prefetchFares, fuelMissing, routeNote, loadVehicl
 import { openFoodSearch, foodMapUrl } from './food-search.js';
 import { openOnboarding, onboardingSeen, tourActive } from './onboarding.js';
 import { initTheme } from './theme.js';
+import { icon } from './icons.js';
 import { auth } from './auth.js';
 
 const $app = document.getElementById('app');
@@ -21,11 +22,20 @@ const opt = (table, key, v) => optionLabel(field(table, key), v);
 const today = () => new Date().toISOString().slice(0, 10);
 const fmtDate = (d) => (d ? d.replace('T', ' ').slice(0, 16).replace(/ 00:00$/, '') : '—'); // 00:00 代表沒填時間
 const byDate = (k) => (a, b) => (a[k] || '9999').localeCompare(b[k] || '9999');
-const parkingLink = (place) => (place ? `<a class="parking" href="${esc(parkingUrl(place))}" target="_blank" rel="noopener">🅿️ 附近停車場</a>` : '');
+const parkingLink = (place) => (place ? `<a class="parking" href="${esc(parkingUrl(place))}" target="_blank" rel="noopener">${icon('parking')}附近停車場</a>` : '');
 // 附近美食：開對話框選類別，搜尋 Google 地圖
-const foodLink = (fid, place) => (place ? `<button type="button" class="link-btn" data-action="find-food" data-id="${esc(fid)}" data-place="${esc(place)}">🍜 附近美食</button>` : '');
+const foodLink = (fid, place) => (place ? `<button type="button" class="link-btn" data-action="find-food" data-id="${esc(fid)}" data-place="${esc(place)}">${icon('utensils')}附近美食</button>` : '');
 const link = (url, text = '連結') => (url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(text)}</a>` : '');
 const daysUntil = (d) => Math.round((new Date(d) - new Date(today())) / 86400000);
+// 票根日期章：月／日＋星期，只用在日期上
+const WEEK = ['日', '一', '二', '三', '四', '五', '六'];
+function stub(d, size = '') {
+  const cls = `stub${size ? ` ${size}` : ''}`;
+  if (!d) return `<span class="${cls} tbd"><span class="stub-d">未定</span></span>`;
+  const [y, m, day] = d.slice(0, 10).split('-').map(Number);
+  return `<span class="${cls}"><span class="stub-m">${m}月</span><span class="stub-d">${day}</span><span class="stub-w">週${WEEK[new Date(y, m - 1, day).getDay()]}</span></span>`;
+}
+const planMark = (f) => (f.planning ? '<span class="plan-mark">規劃中</span>' : '');
 
 function festivalRange(f) {
   if (!f.start_date) return '日期未定';
@@ -48,7 +58,7 @@ async function render() {
   if (auth.enabled && !auth.signedIn) await auth.loadSettings();
   const paused = auth.enabled && !auth.loginRequired;
   $banner.hidden = !paused;
-  $banner.innerHTML = paused ? `🔓 登入保護已暫停（測試模式）：知道網址的人都能看到和修改資料。${auth.signedIn ? '<a href="#/settings">到設定重新開啟</a>' : '<a href="#/login">登入</a>'}` : '';
+  $banner.innerHTML = paused ? `${icon('unlock')}登入保護已暫停（測試模式）：知道網址的人都能看到和修改資料。${auth.signedIn ? '<a href="#/settings">到設定重新開啟</a>' : '<a href="#/login">登入</a>'}` : '';
   if (location.hash === '#/login' && auth.signedIn) { location.hash = '#/'; return; }
   // 未登入且需要登入（或主動要登入）：只顯示登入畫面
   const showLogin = auth.enabled && !auth.signedIn && (!auth.guest || location.hash === '#/login');
@@ -114,21 +124,40 @@ async function viewDashboard() {
     }
   }
   keyDates.sort(byDate('date'));
+  const [next, ...later] = upcoming;
+  const dayText = (n) => (n === 0 ? '今天' : `${n} 天`);
 
   return `
     <h1>總覽</h1>
+    ${next ? hero(next) : ''}
     <section class="card">
       <h2>即將到來的關鍵日期</h2>
       ${keyDates.length ? `<ul class="timeline">${keyDates.slice(0, 10).map((k) => `
-        <li><span class="badge ${daysUntil(k.date) <= 7 ? 'hot' : ''}">${daysUntil(k.date)} 天</span>
-          <b>${esc(k.date)}</b> ${esc(k.what)} — <a href="#/festivals/${esc(k.fid)}">${esc(k.who)}</a></li>`).join('')}</ul>`
+        <li>${stub(k.date, 'sm')}
+          <div class="tl-body"><span class="tl-what">${esc(k.what)}</span><a href="#/festivals/${esc(k.fid)}">${esc(k.who)}</a></div>
+          <span class="badge ${daysUntil(k.date) <= 7 ? 'hot' : ''}">${dayText(daysUntil(k.date))}</span></li>`).join('')}</ul>`
         : '<p class="muted">目前沒有關鍵日期。新增活動時填入售票日、訂房截止日即可出現在這裡。</p>'}
     </section>
     <section class="card">
-      <h2>接下來的活動</h2>
-      ${upcoming.length ? festivalCards(upcoming) : '<p class="muted">尚未新增活動。</p>'}
-      <button data-new="festivals">＋ 新增活動</button>
+      <div class="head"><h2>接下來的活動</h2><button class="primary" data-new="festivals">${icon('plus')}新增活動</button></div>
+      ${later.length ? festivalCards(later) : `<p class="muted">${next ? '之後沒有其他排定的活動。' : '尚未新增活動。'}</p>`}
     </section>`;
+}
+
+// 總覽最上方：下一個活動，日期與倒數放大
+function hero(f) {
+  const n = f.start_date ? daysUntil(f.start_date) : null;
+  const count = n == null ? '<b>—</b><span>日期未定</span>' : n > 0 ? `<b>${n}</b><span>天後</span>` : n === 0 ? '<b>今天</b><span>就是今天</span>' : '<b>進行中</b><span>活動期間</span>';
+  return `<a class="hero" href="#/festivals/${esc(f.id)}">
+    ${stub(f.start_date, 'lg')}
+    <div class="hero-body">
+      <p class="hero-label">下一個活動</p>
+      <h2>${esc(f.name)}</h2>
+      <p class="muted">${esc(festivalRange(f))}${f.city || f.venue ? `・${esc([f.city, f.venue].filter(Boolean).join('・'))}` : ''}</p>
+      <p class="tile-meta"><span class="pill cat">${esc(catLabel(f))}</span><span class="pill s-${esc(f.status)}">${esc(opt('festivals', 'status', f.status))}</span>${planMark(f)}</p>
+    </div>
+    <div class="countdown">${count}</div>
+  </a>`;
 }
 
 // 活動類型：選「其他」並填了自訂名稱時，顯示與篩選都用自訂名稱
@@ -138,12 +167,14 @@ const catLabel = (f) => customCat(f) || opt('festivals', 'category', f.category)
 
 function festivalCards(list) {
   return `<div class="grid">${list.map((f) => `
-    <a class="tile ${f.planning ? 'planning' : ''}" href="#/festivals/${esc(f.id)}">
-      <span class="pill cat">${esc(catLabel(f))}</span>
-      <span class="pill s-${esc(f.status)}">${esc(opt('festivals', 'status', f.status))}</span>${f.planning ? ' <span class="pill p-plan">📌 規劃中</span>' : ''}
-      <h3>${esc(f.name)}</h3>
-      <p>${esc(festivalRange(f))}</p>
-      <p class="muted">${esc([f.city, f.venue].filter(Boolean).join('・'))}</p>
+    <a class="tile" href="#/festivals/${esc(f.id)}">
+      ${stub(f.start_date)}
+      <div class="tile-body">
+        <p class="tile-meta"><span class="pill cat">${esc(catLabel(f))}</span><span class="pill s-${esc(f.status)}">${esc(opt('festivals', 'status', f.status))}</span>${planMark(f)}</p>
+        <h3>${esc(f.name)}</h3>
+        <p class="muted">${esc(festivalRange(f))}</p>
+        ${f.city || f.venue ? `<p class="muted">${esc([f.city, f.venue].filter(Boolean).join('・'))}</p>` : ''}
+      </div>
     </a>`).join('')}</div>`;
 }
 
@@ -151,7 +182,8 @@ function festivalCards(list) {
 let typeFilter = 'all'; // 活動頁的類型篩選（只記在這次瀏覽）
 async function viewFestivals() {
   const all = (await store.list('festivals')).sort(byDate('start_date'));
-  if (!all.length) return '<div class="head"><h1>活動</h1><button data-new="festivals">＋ 新增</button></div><p class="muted">尚未新增活動。</p>';
+  const addBtn = `<button class="primary" data-new="festivals">${icon('plus')}新增活動</button>`;
+  if (!all.length) return `<div class="head"><h1>活動</h1>${addBtn}</div><p class="muted">尚未新增活動。</p>`;
   // 只列出有資料的類型
   // 依選項順序列出有資料的類型；自訂名稱排在「其他」前面
   const types = field('festivals', 'category').options.flatMap(([v, l]) => {
@@ -165,11 +197,11 @@ async function viewFestivals() {
   const others = list.filter((f) => !f.planning);
   const chip = (v, label, n) => `<button type="button" class="chip ${typeFilter === v ? 'on' : ''}" data-action="filter-type" data-type="${esc(v)}">${esc(label)} <span class="count">${n}</span></button>`;
   return `
-    <div class="head"><h1>活動</h1><button data-new="festivals">＋ 新增</button></div>
+    <div class="head"><h1>活動</h1>${addBtn}</div>
     ${types.length > 1 ? `<div class="chips">${chip('all', '全部', all.length)}${types.map(([v, l]) => chip(v, l, all.filter((f) => catKey(f) === v).length)).join('')}</div>` : ''}
-    <section class="group plan-group">
-      <h2>📌 規劃中 <span class="count">${planning.length}</span></h2>
-      ${planning.length ? festivalCards(planning) : '<p class="muted">還沒有標記待規劃的活動。進入活動頁面按「📌 標記待規劃」即可放進這裡。</p>'}
+    <section class="group">
+      <h2><span class="plan-mark">規劃中</span> <span class="count">${planning.length}</span></h2>
+      ${planning.length ? festivalCards(planning) : '<p class="muted">還沒有標記待規劃的活動。進入活動頁面按「標記待規劃」即可放進這裡。</p>'}
     </section>
     <section class="group">
       <h2>其他活動 <span class="count">${others.length}</span></h2>
@@ -192,11 +224,12 @@ async function viewFestivalDetail(id) {
 function detailHtml(f, { records, lodgings, transports, foods, subs }, banner = '') {
   const id = f.id;
   return `${banner}
-    <p><a href="#/festivals">← 活動列表</a></p>
-    <div class="head">
-      <h1>${esc(f.name)} <span class="pill s-${esc(f.status)}">${esc(opt('festivals', 'status', f.status))}</span>${f.planning ? ' <span class="pill p-plan">📌 規劃中</span>' : ''}</h1>
-      <span><button data-action="toggle-planning" data-id="${esc(f.id)}" data-on="${f.planning ? '1' : ''}" class="${f.planning ? 'plan-on' : ''}">${f.planning ? '取消規劃' : '📌 標記待規劃'}</button>
-      <button data-action="export-trip" data-id="${esc(f.id)}">📤 匯出行程</button>
+    <p class="back"><a href="#/festivals">${icon('arrow-left')}活動列表</a></p>
+    <div class="head detail-head">
+      <div><h1>${esc(f.name)}</h1>
+        <p class="tile-meta"><span class="pill s-${esc(f.status)}">${esc(opt('festivals', 'status', f.status))}</span>${planMark(f)}</p></div>
+      <span class="head-actions"><button data-action="toggle-planning" data-id="${esc(f.id)}" data-on="${f.planning ? '1' : ''}" class="${f.planning ? 'plan-on' : ''}">${icon('pin')}${f.planning ? '取消規劃' : '標記待規劃'}</button>
+      <button class="primary" data-action="export-trip" data-id="${esc(f.id)}">${icon('share')}匯出行程</button>
       <button data-edit="festivals" data-id="${esc(f.id)}">編輯</button>
       <button class="danger" data-del="festivals" data-id="${esc(f.id)}">刪除</button></span>
     </div>
@@ -206,14 +239,14 @@ function detailHtml(f, { records, lodgings, transports, foods, subs }, banner = 
         <dt>日期</dt><dd>${esc(festivalRange(f))}</dd>
         <dt>地點</dt><dd>${esc([f.city, f.venue].filter(Boolean).join('・') || '—')} ${parkingLink([f.city, f.venue].filter(Boolean).join(''))} ${foodLink(f.id, [f.city, f.venue].filter(Boolean).join(' '))}</dd>
         <dt>售票日</dt><dd>${esc(f.ticket_sale_date || '—')}</dd>
-        <dt>連結</dt><dd>${link(f.official_url, '官網')} ${link(f.ticket_url, '售票')}</dd>
+        <dt>連結</dt><dd>${f.official_url || f.ticket_url ? `${link(f.official_url, '官網')} ${link(f.ticket_url, '售票')}` : '—'}</dd>
         ${f.note ? `<dt>備註</dt><dd class="pre">${esc(f.note)}</dd>` : ''}
       </dl>
     </section>
     ${section('小活動', 'sub_events', [...subs].sort(byDate('start_at')), id, (r) => subEventRow(r, f))}
-    ${section('住房', 'lodgings', [...lodgings].sort(byDate('check_in')), id, lodgingRow, `<button data-action="find-lodging" data-id="${esc(id)}">🔍 找住房</button>`)}
-    ${section('交通', 'transports', [...transports].sort(byDate('depart_at')), id, transportRow, `<button data-action="find-transit" data-id="${esc(id)}">🚄 查時刻表</button>`)}
-    ${section('美食', 'foods', foods, id, foodRow, `<button data-action="find-food" data-id="${esc(id)}">🍜 附近美食</button>`)}
+    ${section('住房', 'lodgings', [...lodgings].sort(byDate('check_in')), id, lodgingRow, `<button data-action="find-lodging" data-id="${esc(id)}">${icon('search')}找住房</button>`)}
+    ${section('交通', 'transports', [...transports].sort(byDate('depart_at')), id, transportRow, `<button data-action="find-transit" data-id="${esc(id)}">${icon('train')}查時刻表</button>`)}
+    ${section('美食', 'foods', foods, id, foodRow, `<button data-action="find-food" data-id="${esc(id)}">${icon('utensils')}附近美食</button>`)}
     ${section('參加紀錄', 'attendances', [...records].sort(byDate('attended_date')), id, recordRow)}`;
 }
 
@@ -233,8 +266,8 @@ function viewTourDemo() {
 
 function section(title, table, rows, fid, rowFn, extra = '') {
   return `<section class="card" data-section="${table}">
-    <div class="head"><h2>${title}</h2><span class="head-actions">${extra}<button data-new="${table}" data-festival="${esc(fid)}">＋ 新增${title}</button></span></div>
-    ${rows.length ? `<ul class="rows">${rows.map((r) => `<li>${rowFn(r)}${rowActions(table, r.id)}</li>`).join('')}</ul>` : '<p class="muted">尚無資料</p>'}
+    <div class="head"><h2>${title}</h2><span class="head-actions">${extra}<button data-new="${table}" data-festival="${esc(fid)}">${icon('plus')}新增${title}</button></span></div>
+    ${rows.length ? `<ul class="rows">${rows.map((r) => `<li>${rowFn(r)}${rowActions(table, r.id)}</li>`).join('')}</ul>` : '<p class="muted empty">尚無資料</p>'}
   </section>`;
 }
 const rowActions = (table, id) => `<span class="actions"><button class="small" data-edit="${table}" data-id="${esc(id)}">編輯</button><button class="small danger" data-del="${table}" data-id="${esc(id)}">刪除</button></span>`;
@@ -246,39 +279,39 @@ const subEventRow = (r, f) => {
   const where = String(r.place || '').trim();
   const mapQ = where || [f.city, f.venue].filter(Boolean).join(' ');
   return `<div><b>${esc(r.name)}</b> <span class="pill">${esc(typeLabel('sub_events', 'kind', r))}</span>
-  <div class="muted">${esc(r.start_at ? fmtDate(r.start_at) : '時間未定')}・${esc(where || '主活動場地')}${Number(r.price) > 0 ? `・每人 $${Number(r.price).toLocaleString('zh-TW')}` : ''}${mapQ ? ` <a href="https://www.google.com/maps/search/?api=1&amp;query=${esc(encodeURIComponent(mapQ))}" target="_blank" rel="noopener">🗺️ 地圖</a>` : ''}</div>
+  <div class="muted">${esc(r.start_at ? fmtDate(r.start_at) : '時間未定')}・${esc(where || '主活動場地')}${Number(r.price) > 0 ? `・每人 $${Number(r.price).toLocaleString('zh-TW')}` : ''}${mapQ ? ` <a href="https://www.google.com/maps/search/?api=1&amp;query=${esc(encodeURIComponent(mapQ))}" target="_blank" rel="noopener">${icon('map')}地圖</a>` : ''}</div>
   ${r.note ? `<div class="muted pre">${esc(r.note)}</div>` : ''}</div>`;
 };
-const foodRow = (r) => `<div><b>${esc(r.name)}</b> <span class="pill">${esc(typeLabel('foods', 'kind', r))}</span>${r.rating ? ` ${'★'.repeat(Number(r.rating))}` : ''}
-  <div class="muted">${esc(r.address || '地址未填')}${Number(r.budget) > 0 ? `・每人約 $${Number(r.budget).toLocaleString('zh-TW')}` : ''} <a href="${esc(foodMapUrl(r))}" target="_blank" rel="noopener">🗺️ 地圖</a></div>
+const foodRow = (r) => `<div><b>${esc(r.name)}</b> <span class="pill">${esc(typeLabel('foods', 'kind', r))}</span>${r.rating ? ` <span class="stars" aria-label="${Number(r.rating)} 顆星">${'★'.repeat(Number(r.rating))}</span>` : ''}
+  <div class="muted">${esc(r.address || '地址未填')}${Number(r.budget) > 0 ? `・每人約 $${Number(r.budget).toLocaleString('zh-TW')}` : ''} <a href="${esc(foodMapUrl(r))}" target="_blank" rel="noopener">${icon('map')}地圖</a></div>
   ${r.note ? `<div class="muted pre">${esc(r.note)}</div>` : ''}</div>`;
 const transportRow = (r) => `<div><b>${esc(opt('transports', 'direction', r.direction))}・${esc(typeLabel('transports', 'mode', r))}</b> <span class="pill">${esc(opt('transports', 'status', r.status))}</span>
-  ${['hsr', 'train'].includes(r.mode) ? `<button class="small" data-action="find-transit" data-id="${esc(r.festival_id)}" data-record="${esc(r.id)}">🔍 查時刻</button>` : ''}
+  ${['hsr', 'train'].includes(r.mode) ? `<button class="small" data-action="find-transit" data-id="${esc(r.festival_id)}" data-record="${esc(r.id)}">${icon('search')}查時刻</button>` : ''}
   <div class="muted">${esc(fmtDate(r.depart_at))}・${esc(r.from_place || '?')} → ${esc(r.to_place || '?')}${costText(r) ? `・<span ${costDetail(r) ? `title="${esc(costDetail(r))}"` : ''}>${esc(costText(r))}</span>` : ''} ${link(r.booking_url, '訂票頁')}</div>
-  ${fuelMissing(r) ? '<div class="muted">⛽ 到 <a href="#/settings">設定 → 我的車</a> 填油耗，就能自動試算油錢</div>' : ''}
+  ${fuelMissing(r) ? `<div class="muted note">${icon('fuel')}<span>到 <a href="#/settings">設定 → 我的車</a> 填油耗，就能自動試算油錢</span></div>` : ''}
   ${routeHint(r)}
-  ${r.mode === 'car' && parkingText(r.parking_place) ? `<div class="muted">🅿️ 停車：${esc(parkingText(r.parking_place))}</div>` : ''}
+  ${r.mode === 'car' && parkingText(r.parking_place) ? `<div class="muted note">${icon('parking')}<span>停車：${esc(parkingText(r.parking_place))}</span></div>` : ''}
   ${r.mode === 'car' ? driveLinks(r) : ''}</div>`;
 // 開車：地點查不到確切位置時的提示（用縣市估算，或完全找不到）
 const routeHint = (r) => {
   const n = routeNote(r);
   if (!n) return '';
   return n.note
-    ? `<div class="muted">📍 ${esc(n.note)}，油錢、ETC 可能不準；地點可改填地址</div>`
-    : `<div class="muted">📍 ${esc(n.error || '找不到地點')}，油錢、ETC 無法試算；請改填地址或在前面加上縣市</div>`;
+    ? `<div class="muted note">${icon('map-pin')}<span>${esc(n.note)}，油錢、ETC 可能不準；地點可改填地址</span></div>`
+    : `<div class="muted note">${icon('map-pin')}<span>${esc(n.error || '找不到地點')}，油錢、ETC 無法試算；請改填地址或在前面加上縣市</span></div>`;
 };
 // 開車：Google 地圖路線連結（有填停車場時，每個停車場各給一條直接開過去的路線；多個時標首選／備案）
 const driveLinks = (r) => {
   const from = String(r.from_place || '').trim(), to = String(r.to_place || '').trim();
   const parks = parkingList(r.parking_place);
-  const parkLabel = (p, k) => (parks.length === 1 ? '🅿️ 直接開到停車場' : `🅿️ ${k === 0 ? '首選' : '備案'}：${p}`);
+  const parkLabel = (p, k) => (parks.length === 1 ? '直接開到停車場' : `${k === 0 ? '首選' : '備案'}：${p}`);
   const links = [
-    to ? `<a href="${esc(driveUrl(from, to))}" target="_blank" rel="noopener">🗺️ Google 地圖路線${from ? '' : '（從目前位置）'}</a>` : '',
-    ...parks.map((p, k) => `<a href="${esc(driveUrl(from, p))}" target="_blank" rel="noopener">${esc(parkLabel(p, k))}</a>`),
+    to ? `<a href="${esc(driveUrl(from, to))}" target="_blank" rel="noopener">${icon('route')}Google 地圖路線${from ? '' : '（從目前位置）'}</a>` : '',
+    ...parks.map((p, k) => `<a href="${esc(driveUrl(from, p))}" target="_blank" rel="noopener">${icon('parking')}${esc(parkLabel(p, k))}</a>`),
   ].filter(Boolean);
   return links.length ? `<div class="drive-links">${links.join('')}</div>` : '';
 };
-const recordRow = (r) => `<div><b>${esc(r.attended_date || '日期未填')}</b> ${r.rating ? '★'.repeat(Number(r.rating)) : ''}
+const recordRow = (r) => `<div><b>${esc(r.attended_date || '日期未填')}</b> ${r.rating ? `<span class="stars" aria-label="${Number(r.rating)} 顆星">${'★'.repeat(Number(r.rating))}</span>` : ''}
   ${r.highlights ? `<div class="muted pre">${esc(r.highlights)}</div>` : ''}${r.memo ? `<div class="pre">${esc(r.memo)}</div>` : ''}</div>`;
 
 // ---------- 頁面：參加紀錄 ----------
@@ -287,7 +320,7 @@ async function viewRecords() {
   const fmap = Object.fromEntries(festivals.map((f) => [f.id, f]));
   records.sort((a, b) => (b.attended_date || '').localeCompare(a.attended_date || ''));
   return `
-    <div class="head"><h1>參加紀錄</h1><button data-new="attendances">＋ 新增</button></div>
+    <div class="head"><h1>參加紀錄</h1><button class="primary" data-new="attendances">${icon('plus')}新增紀錄</button></div>
     <p class="muted">共 ${records.length} 筆紀錄</p>
     ${records.length ? `<ul class="rows card">${records.map((r) => `<li><div>
       <a href="#/festivals/${esc(r.festival_id)}"><b>${esc(fmap[r.festival_id]?.name || '(已刪除)')}</b></a>
@@ -298,20 +331,26 @@ async function viewRecords() {
 async function viewPlans() {
   const [festivals, lodgings, transports] = await Promise.all(['festivals', 'lodgings', 'transports'].map((t) => store.list(t)));
   const active = festivals.filter((f) => f.planning).sort(byDate('start_date'));
-  if (!active.length) return '<h1>📌 行前規劃</h1><p class="muted">還沒有標記待規劃的活動。到活動頁面按「📌 標記待規劃」，就會出現在這裡。</p>';
-  return `<h1>📌 行前規劃 <span class="count">${active.length}</span></h1>
+  const done = (rows) => rows.some((r) => ['booked', 'paid'].includes(r.status));
+  if (!active.length) return '<h1>行前規劃</h1><p class="muted">還沒有標記待規劃的活動。到活動頁面按「標記待規劃」，就會出現在這裡。</p>';
+  const st = (rows, part) => (done(rows) ? `<span class="st done">${icon('circle-check')}已訂</span>`
+    : rows.length ? `<span class="st part">${icon('circle-dot')}${part}</span>` : `<span class="st none">${icon('circle')}未規劃</span>`);
+  return `<h1>行前規劃 <span class="count">${active.length}</span></h1>
     ${active.map((f) => {
       const L = lodgings.filter((r) => r.festival_id === f.id);
       const T = transports.filter((r) => r.festival_id === f.id);
-      const done = (rows) => rows.some((r) => ['booked', 'paid'].includes(r.status));
-      return `<section class="card">
-        <div class="head"><h2><a href="#/festivals/${esc(f.id)}">${esc(f.name)}</a></h2><span class="muted">${esc(festivalRange(f))}</span></div>
-        <p>住房：${done(L) ? '✅ 已訂' : L.length ? '🟡 候選中' : '⬜ 未規劃'}（${L.length} 筆）
-         ／ 交通：${done(T) ? '✅ 已訂' : T.length ? '🟡 規劃中' : '⬜ 未規劃'}（${T.length} 筆）</p>
-        <button class="small" data-new="lodgings" data-festival="${esc(f.id)}">＋ 住房</button>
-        <button class="small" data-new="transports" data-festival="${esc(f.id)}">＋ 交通</button>
-        <button class="small" data-new="sub_events" data-festival="${esc(f.id)}">＋ 小活動</button>
-        <button class="small" data-new="foods" data-festival="${esc(f.id)}">＋ 美食</button>
+      return `<section class="card plan-card">
+        ${stub(f.start_date)}
+        <div class="plan-body">
+          <div class="head"><h2><a href="#/festivals/${esc(f.id)}">${esc(f.name)}</a></h2><span class="muted">${esc(festivalRange(f))}</span></div>
+          <p class="plan-status"><span>住房 ${st(L, '候選中')}<span class="muted">${L.length} 筆</span></span><span>交通 ${st(T, '規劃中')}<span class="muted">${T.length} 筆</span></span></p>
+          <p class="btn-row">
+            <button class="small" data-new="lodgings" data-festival="${esc(f.id)}">${icon('plus')}住房</button>
+            <button class="small" data-new="transports" data-festival="${esc(f.id)}">${icon('plus')}交通</button>
+            <button class="small" data-new="sub_events" data-festival="${esc(f.id)}">${icon('plus')}小活動</button>
+            <button class="small" data-new="foods" data-festival="${esc(f.id)}">${icon('plus')}美食</button>
+          </p>
+        </div>
       </section>`;
     }).join('')}`;
 }
@@ -323,16 +362,16 @@ async function viewSettings() {
   const fp = fuelPriceInfo();
   return `<h1>設定與備份</h1>
     <section class="card" data-tour="car">
-      <h2>🚗 我的車</h2>
+      <h2>我的車</h2>
       ${car && Number(car.fuel_economy) > 0
         ? `<p><b>${esc(car.name)}</b>・平均油耗 <b>${esc(car.fuel_economy)}</b> 公里／公升・${esc(FUEL_LABEL[car.fuel_type] || car.fuel_type)}</p>`
         : '<p class="muted">還沒設定。填好油耗後，開車的交通沒填油錢時會自動試算：總里程 ÷ 油耗 × 中油最新牌價。</p>'}
       ${fp ? `<p class="muted">目前中油牌價（${esc(fp.effective)} 起）：${Object.entries(fp.prices).map(([k, v]) => `${esc(FUEL_LABEL[k] || k)} ${esc(v)}`).join('・')} 元／公升</p>` : ''}
-      <button ${car ? `data-edit="vehicles" data-id="${esc(car.id)}"` : 'data-new="vehicles"'}>${car ? '編輯' : '＋ 設定我的車'}</button>
+      <button ${car ? `data-edit="vehicles" data-id="${esc(car.id)}"` : 'data-new="vehicles"'}>${car ? '編輯' : `${icon('plus')}設定我的車`}</button>
     </section>
     ${auth.enabled ? `<section class="card ${auth.loginRequired ? '' : 'warn'}">
       <h2>登入保護</h2>
-      <p>目前：<b>${auth.loginRequired ? '🔒 開啟（需要登入才能使用）' : '🔓 暫停中（不用登入就能使用）'}</b></p>
+      <p class="note">${icon(auth.loginRequired ? 'lock' : 'unlock')}<span>目前：<b>${auth.loginRequired ? '開啟（需要登入才能使用）' : '暫停中（不用登入就能使用）'}</b></span></p>
       ${auth.signedIn
         ? `<button data-action="toggle-login" class="${auth.loginRequired ? '' : 'primary'}">${auth.loginRequired ? '暫停登入保護' : '重新開啟登入保護'}</button>`
         : '<p class="muted">要重新開啟，請先 <a href="#/login">登入</a>。</p>'}
@@ -358,7 +397,7 @@ async function viewSettings() {
       <label class="button">匯入 JSON<input type="file" accept="application/json" data-action="import" hidden></label>
     </section>
     <section class="card">
-      <p><button data-action="onboarding">❔ 重看新手導引</button></p>
+      <p><button data-action="onboarding">${icon('help')}重看新手導引</button></p>
       <p>網站版本：<b>${esc(document.querySelector('meta[name=app-version]')?.content || '開發版')}</b></p>
       <p class="muted">更新後若畫面怪怪的（新舊功能混在一起），重新整理一次即可；版本號變了代表已載入最新版。</p>
     </section>`;
@@ -388,7 +427,7 @@ async function openForm(table, id, preset = {}) {
 
   $dialog.innerHTML = `<form method="dialog">
     <h2>${id ? '編輯' : '新增'}${def.label}</h2>
-    ${def.fields.map((f) => `<${f.type === 'checkbox' ? 'div' : 'label'} class="field" ${f.showIf ? `data-show-if='${esc(JSON.stringify(f.showIf))}'` : ''}><span>${esc(f.label)}${f.required ? ' *' : ''}${f.remind ? ' <small class="remind">⏰ 提醒日</small>' : ''}</span>${input(f)}${f.hint ? `<small class="muted">${esc(f.hint)}</small>` : ''}</${f.type === 'checkbox' ? 'div' : 'label'}>`).join('')}
+    ${def.fields.map((f) => `<${f.type === 'checkbox' ? 'div' : 'label'} class="field" ${f.showIf ? `data-show-if='${esc(JSON.stringify(f.showIf))}'` : ''}><span>${esc(f.label)}${f.required ? ' *' : ''}${f.remind ? ` <small class="remind">${icon('alarm')}提醒日</small>` : ''}</span>${input(f)}${f.hint ? `<small class="muted">${esc(f.hint)}</small>` : ''}</${f.type === 'checkbox' ? 'div' : 'label'}>`).join('')}
     <div class="actions-bar"><button value="cancel" formnovalidate>取消</button><button value="ok" class="primary">儲存</button></div>
   </form>`;
   // 依其他欄位決定是否顯示（例如開車才有停車費、ETC）

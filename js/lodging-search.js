@@ -93,7 +93,7 @@ export async function openLodgingSearch(festivalId, onAdd) {
 
   $dialog.innerHTML = `
     <form class="export-wrap" data-x="form" onsubmit="return false">
-      <h2>🔍 找住房：${esc(f.name)}</h2>
+      <h2>找住房：${esc(f.name)}</h2>
       <p class="muted">產生訂房網站的搜尋連結，點了會開新分頁，在該網站上看房與訂房。這裡不處理任何付款。</p>
       <div class="search-grid">
         <label class="field wide"><span>地點（可改成飯店區域或地標）</span><input name="q" value="${esc(s.q)}" required></label>
@@ -108,7 +108,7 @@ export async function openLodgingSearch(festivalId, onAdd) {
       <h3 class="search-h">自動帶入條件</h3>
       <div class="search-links" data-x="links"></div>
       <h3 class="search-h">更多訂房網站 <small class="muted">（開啟後在網站上輸入條件）</small></h3>
-      <div class="copy-row"><code data-x="cond"></code><button type="button" class="small" data-x="copy">📋 複製搜尋條件</button></div>
+      <div class="copy-row"><code data-x="cond"></code><button type="button" class="small" data-x="copy">複製搜尋條件</button></div>
       <div class="search-links">${MANUAL_SITES.map((l) => `<a class="search-link" href="${esc(l.url)}" target="_blank" rel="noopener">
         <b>${esc(l.name)} ↗</b><span class="muted">${esc(l.note)}</span></a>`).join('')}</div>
       <div class="actions-bar">
@@ -133,8 +133,8 @@ export async function openLodgingSearch(festivalId, onAdd) {
     const badDates = v.checkIn && v.checkOut && p.nights <= 0;
     const needNights = v.budget && v.mode === 'stay' && !p.nights;
     $dialog.querySelector('[data-x=summary]').innerHTML = `
-      <p>👥 ${v.people} 人・🛏️ ${p.rooms} 間${p.nights ? `・🌙 ${p.nights} 晚` : ''}</p>
-      ${p.night ? `<p>💰 每晚上限 <b>${money(p.night)}</b>${p.rooms > 1 ? `（每間約 ${money(p.roomNight)}）` : ''}${p.nights ? `，整趟約 ${money(p.night * p.nights)}` : ''}；平均每人每晚約 ${money(p.night / v.people)}</p>` : ''}
+      <p>${v.people} 人・${p.rooms} 間${p.nights ? `・${p.nights} 晚` : ''}</p>
+      ${p.night ? `<p>每晚上限 <b>${money(p.night)}</b>${p.rooms > 1 ? `（每間約 ${money(p.roomNight)}）` : ''}${p.nights ? `，整趟約 ${money(p.night * p.nights)}` : ''}；平均每人每晚約 ${money(p.night / v.people)}</p>` : ''}
       ${badDates ? '<p class="error">退房日要晚於入住日，日期先不帶入搜尋。</p>' : ''}
       ${needNights ? '<p class="error">「整趟總共」需要填入住日與退房日才能換算每晚預算。</p>' : ''}`;
     $dialog.querySelector('[data-x=links]').innerHTML = v.q
@@ -151,7 +151,7 @@ export async function openLodgingSearch(festivalId, onAdd) {
     if (x === 'copy') {
       const btn = e.target.closest('button');
       const text = $dialog.querySelector('[data-x=cond]').textContent;
-      const done = (ok) => { btn.textContent = ok ? '✅ 已複製' : '請手動選取複製'; setTimeout(() => { btn.textContent = '📋 複製搜尋條件'; }, 1500); };
+      const done = (ok) => { btn.textContent = ok ? '已複製' : '請手動選取複製'; setTimeout(() => { btn.textContent = '複製搜尋條件'; }, 1500); };
       (navigator.clipboard?.writeText(text) || Promise.reject()).then(() => done(true), () => done(false));
     }
     if (x === 'add') {

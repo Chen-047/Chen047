@@ -3,18 +3,22 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="app-version" content="2026.12.14-6">
+  <meta name="app-version" content="2026.12.15-1">
   <title>人生紀錄</title>
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
   <link rel="icon" type="image/png" sizes="64x64" href="icons/favicon-64.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <meta name="theme-color" content="#4b3f8f">
+  <meta name="theme-color" content="#f7f4ee" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#161513" media="(prefers-color-scheme: dark)">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap">
   <script>
     // 在畫面出現前套用主題，避免閃一下
     (function () { var t = localStorage.getItem('pmp001:theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; })();
   </script>
-  <link rel="stylesheet" href="css/style.css?v=2026.12.14-6">
+  <link rel="stylesheet" href="css/style.css?v=2026.12.15-1">
 </head>
 <body>
   <header>
@@ -26,8 +30,10 @@
       <a href="#/records">參加紀錄</a>
       <a href="#/settings">設定</a>
     </nav>
-    <button type="button" class="help-btn" id="help-btn" title="使用說明"><span aria-hidden="true">❔</span><span class="theme-label"> 使用說明</span></button>
-    <button type="button" class="theme-toggle" id="theme-toggle" title="切換顯示模式"></button>
+    <span class="head-tools">
+      <button type="button" class="icon-btn help-btn" id="help-btn" title="使用說明" aria-label="使用說明"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5" /><path d="M12 17h.01" /></svg></button>
+      <button type="button" class="icon-btn theme-toggle" id="theme-toggle" title="切換顯示模式" aria-label="切換顯示模式"></button>
+    </span>
   </header>
   <div id="banner" class="banner" hidden></div>
   <main id="app"><p class="muted">載入中…</p></main>
@@ -38,23 +44,24 @@
   <script type="importmap">
   {
     "imports": {
-      "./js/app.js": "./js/app.js?v=2026.12.14-6",
-      "./js/store.js": "./js/store.js?v=2026.12.14-6",
-      "./js/schema.js": "./js/schema.js?v=2026.12.14-6",
-      "./js/config.js": "./js/config.js?v=2026.12.14-6",
-      "./js/fares.js": "./js/fares.js?v=2026.12.14-6",
-      "./js/transit-search.js": "./js/transit-search.js?v=2026.12.14-6",
-      "./js/lodging-search.js": "./js/lodging-search.js?v=2026.12.14-6",
-      "./js/food-search.js": "./js/food-search.js?v=2026.12.14-6",
-      "./js/onboarding.js": "./js/onboarding.js?v=2026.12.14-6",
-      "./js/export.js": "./js/export.js?v=2026.12.14-6",
-      "./js/auth.js": "./js/auth.js?v=2026.12.14-6",
-      "./js/theme.js": "./js/theme.js?v=2026.12.14-6",
-      "./js/adapters/local.js": "./js/adapters/local.js?v=2026.12.14-6",
-      "./js/adapters/supabase.js": "./js/adapters/supabase.js?v=2026.12.14-6"
+      "./js/app.js": "./js/app.js?v=2026.12.15-1",
+      "./js/store.js": "./js/store.js?v=2026.12.15-1",
+      "./js/schema.js": "./js/schema.js?v=2026.12.15-1",
+      "./js/config.js": "./js/config.js?v=2026.12.15-1",
+      "./js/fares.js": "./js/fares.js?v=2026.12.15-1",
+      "./js/transit-search.js": "./js/transit-search.js?v=2026.12.15-1",
+      "./js/lodging-search.js": "./js/lodging-search.js?v=2026.12.15-1",
+      "./js/food-search.js": "./js/food-search.js?v=2026.12.15-1",
+      "./js/onboarding.js": "./js/onboarding.js?v=2026.12.15-1",
+      "./js/export.js": "./js/export.js?v=2026.12.15-1",
+      "./js/auth.js": "./js/auth.js?v=2026.12.15-1",
+      "./js/theme.js": "./js/theme.js?v=2026.12.15-1",
+      "./js/icons.js": "./js/icons.js?v=2026.12.15-1",
+      "./js/adapters/local.js": "./js/adapters/local.js?v=2026.12.15-1",
+      "./js/adapters/supabase.js": "./js/adapters/supabase.js?v=2026.12.15-1"
     }
   }
   </script>
-  <script type="module" src="js/app.js?v=2026.12.14-6"></script>
+  <script type="module" src="js/app.js?v=2026.12.15-1"></script>
 </body>
 </html>

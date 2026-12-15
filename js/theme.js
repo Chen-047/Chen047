@@ -1,9 +1,11 @@
 // 顯示模式：跟隨系統 → 淺色 → 深色，選擇存在此瀏覽器
 const KEY = 'pmp001:theme';
+import { icon } from './icons.js';
+
 const MODES = [
-  ['auto', '🖥️ 跟隨系統'],
-  ['light', '☀️ 淺色'],
-  ['dark', '🌙 深色'],
+  ['auto', 'monitor', '跟隨系統'],
+  ['light', 'sun', '淺色'],
+  ['dark', 'moon', '深色'],
 ];
 
 function current() {
@@ -21,9 +23,10 @@ function apply(mode) {
   }
   const btn = document.getElementById('theme-toggle');
   if (btn) {
-    const [icon, ...words] = MODES.find(([m]) => m === mode)[1].split(' ');
-    btn.innerHTML = `<span aria-hidden="true">${icon}</span><span class="theme-label"> ${words.join(' ')}</span>`;
-    btn.setAttribute('aria-label', `顯示模式：${words.join(' ')}（點一下切換）`);
+    const [, name, label] = MODES.find(([m]) => m === mode);
+    btn.innerHTML = icon(name);
+    btn.title = `顯示模式：${label}（點一下切換）`;
+    btn.setAttribute('aria-label', `顯示模式：${label}（點一下切換）`);
   }
 }
 
