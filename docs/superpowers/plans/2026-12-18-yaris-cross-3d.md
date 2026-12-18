@@ -36,9 +36,9 @@
 - Produces: `export const SYSTEMS: {id, name, color}[]`（id：`power`,`chassis`,`body`,`electric`,`fuel`,`cooling`）；`export const PARTS: {id, name, system, shape:'box'|'cyl'|'torus'|'sphere', pos:[x,y,z], size:number[], rot?:[x,y,z], explode:[x,y,z], desc, links:string[], care?}[]`；`export const POWER_PATH: string[]`（零件 id 依序：engine→cvt→driveshaft-l/r→wheel-fl/fr）。
 
 - [ ] Step 1: 測試：每個 `part.system` 在 SYSTEMS 中；id 唯一；`links` 與 `POWER_PATH` 都指向存在的零件；每個系統至少 2 個零件；不含 id 或名稱帶「hybrid／高壓／馬達電池」的零件；引擎 `pos[0] > 1`（在前軸前方附近）、油箱 `pos[0]` 介於兩軸之間。
-- [ ] Step 2: `node --test car/tests` → FAIL（模組不存在）。
+- [ ] Step 2: `node --test car/tests/*.test.mjs` → FAIL（模組不存在）。
 - [ ] Step 3: 寫資料：約 30 個零件，涵蓋引擎、CVT、傳動軸、四輪、前麥花臣×2、後扭力樑、碟煞、轉向機/方向盤柱、底盤樑、A/B/C 柱、前後防撞樑、12V 電瓶、保險絲盒、ECU、油箱、油管、排氣管與觸媒、消音器、水箱、冷卻風扇、水管。
-- [ ] Step 4: `node --test car/tests` → PASS。
+- [ ] Step 4: `node --test car/tests/*.test.mjs` → PASS。
 - [ ] Step 5: Commit。
 
 ### Task 2: 3D 場景
