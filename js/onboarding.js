@@ -17,11 +17,15 @@ const STEPS = [
   },
   {
     route: '#/festivals', target: '[data-new="festivals"]', title: '新增活動',
-    text: '按這裡新增活動，填名稱、日期、城市與場地。選「其他」類型可以自己取名；填了售票日，總覽會提醒你。',
+    text: '按這裡新增活動，填名稱、日期、城市與場地。選「其他」類型可以自己取名；填了售票日，總覽會提醒你。活動前兩週，總覽和活動頁會顯示當地天氣預報。',
   },
   {
     route: 'detail', target: '[data-action="toggle-planning"]', title: '標記待規劃',
     text: '打開一個活動，按這裡就會放進「行前規劃」，要準備的活動集中在一起。',
+  },
+  {
+    route: 'detail', target: '[data-section="checklist"]', title: '行前清單',
+    text: '要準備的事和要帶的東西列在這裡，勾選就會記下。按「套用建議清單」會依活動類型帶入常用項目，再自己增減；總覽會顯示完成幾項。',
   },
   {
     route: 'detail', target: '[data-section="sub_events"]', title: '小活動',

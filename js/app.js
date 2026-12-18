@@ -9,6 +9,8 @@ import { openFoodSearch, foodMapUrl } from './food-search.js';
 import { openOnboarding, onboardingSeen, tourActive } from './onboarding.js';
 import { initTheme } from './theme.js';
 import { icon } from './icons.js';
+import { suggestions, byOrder, progress } from './checklist.js';
+import { prefetchWeather, weatherFor } from './weather.js';
 import { auth } from './auth.js';
 
 const $app = document.getElementById('app');
@@ -35,6 +37,21 @@ function stub(d, size = '') {
   const [y, m, day] = d.slice(0, 10).split('-').map(Number);
   return `<span class="${cls}"><span class="stub-m">${m}月</span><span class="stub-d">${day}</span><span class="stub-w">週${WEEK[new Date(y, m - 1, day).getDay()]}</span></span>`;
 }
+// 天氣：每天一個小方塊（圖示、高低溫、降雨機率）；降雨機率高時提醒帶雨具
+function weatherHtml(f, { compact = false } = {}) {
+  const w = weatherFor(f);
+  if (!w) return '';
+  if (w.loading) return '<span class="muted">天氣查詢中…</span>';
+  if (w.missing) return '<span class="muted">查不到這個地點的天氣</span>';
+  if (!w.days.length) return '<span class="muted">預報還沒出來，活動前幾天再來看</span>';
+  const wet = w.days.some((d) => d.rain >= 50);
+  return `<span class="wx-list">${w.days.map((d) => `<span class="wx" title="${esc(d.date)} ${esc(d.text)}">${icon(d.icon)}${compact ? '' : `<span class="wx-date">${Number(d.date.slice(5, 7))}/${Number(d.date.slice(8))}</span>`}<span>${esc(d.text)}</span><span class="wx-temp">${d.lo}–${d.hi}°</span>${d.rain != null ? `<span class="wx-rain">${icon('umbrella')}${d.rain}%</span>` : ''}</span>`).join('')}</span>${wet ? '<span class="wx-tip">可能下雨，記得帶雨具</span>' : ''}`;
+}
+// 清單進度：3／8 ＋細長進度條
+const checkProgress = (items) => {
+  const { done, total } = progress(items);
+  return total ? `<span class="check-progress" title="行前清單完成 ${done} 項，共 ${total} 項">${icon('list-checks')}<span>清單 ${done}／${total}</span><span class="bar" aria-hidden="true"><i style="width:${Math.round((done / total) * 100)}%"></i></span></span>` : '';
+};
 const planMark = (f) => (f.planning ? '<span class="plan-mark">規劃中</span>' : '');
 
 function festivalRange(f) {
@@ -108,7 +125,7 @@ function viewLogin() {
 
 // ---------- 頁面：總覽 ----------
 async function viewDashboard() {
-  const [festivals, lodgings, transports] = await Promise.all(['festivals', 'lodgings', 'transports'].map((t) => store.list(t)));
+  const [festivals, lodgings, transports, checks] = await Promise.all(['festivals', 'lodgings', 'transports', 'checklist_items'].map((t) => store.list(t)));
   const fName = Object.fromEntries(festivals.map((f) => [f.id, f.name]));
   const upcoming = festivals.filter((f) => f.status !== 'skip' && (f.end_date || f.start_date || '9999') >= today()).sort(byDate('start_date'));
 
@@ -125,11 +142,12 @@ async function viewDashboard() {
   }
   keyDates.sort(byDate('date'));
   const [next, ...later] = upcoming;
+  if (next) { const here = location.hash; prefetchWeather([next]).then((changed) => { if (changed && location.hash === here) render(); }); }
   const dayText = (n) => (n === 0 ? '今天' : `${n} 天`);
 
   return `
     <h1>總覽</h1>
-    ${next ? hero(next) : ''}
+    ${next ? hero(next, checks.filter((c) => c.festival_id === next.id)) : ''}
     <section class="card">
       <h2>即將到來的關鍵日期</h2>
       ${keyDates.length ? `<ul class="timeline">${keyDates.slice(0, 10).map((k) => `
@@ -145,7 +163,7 @@ async function viewDashboard() {
 }
 
 // 總覽最上方：下一個活動，日期與倒數放大
-function hero(f) {
+function hero(f, items = []) {
   const n = f.start_date ? daysUntil(f.start_date) : null;
   const count = n == null ? '<b>—</b><span>日期未定</span>' : n > 0 ? `<b>${n}</b><span>天後</span>` : n === 0 ? '<b>今天</b><span>就是今天</span>' : '<b>進行中</b><span>活動期間</span>';
   return `<a class="hero" href="#/festivals/${esc(f.id)}">
@@ -155,6 +173,7 @@ function hero(f) {
       <h2>${esc(f.name)}</h2>
       <p class="muted">${esc(festivalRange(f))}${f.city || f.venue ? `・${esc([f.city, f.venue].filter(Boolean).join('・'))}` : ''}</p>
       <p class="tile-meta"><span class="pill cat">${esc(catLabel(f))}</span><span class="pill s-${esc(f.status)}">${esc(opt('festivals', 'status', f.status))}</span>${planMark(f)}</p>
+      ${weatherFor(f) || items.length ? `<div class="hero-extra">${weatherHtml(f)}${checkProgress(items)}</div>` : ''}
     </div>
     <div class="countdown">${count}</div>
   </a>`;
@@ -212,16 +231,17 @@ async function viewFestivals() {
 async function viewFestivalDetail(id) {
   const f = await store.get('festivals', id);
   if (!f) return '<p>找不到這筆活動。<a href="#/festivals">回列表</a></p>';
-  const [records, lodgings, transports, foods, subs] = await Promise.all(['attendances', 'lodgings', 'transports', 'foods', 'sub_events'].map((t) => store.list(t)));
+  const [records, lodgings, transports, foods, subs, checks] = await Promise.all(['attendances', 'lodgings', 'transports', 'foods', 'sub_events', 'checklist_items'].map((t) => store.list(t)));
   const mine = (rows) => rows.filter((r) => r.festival_id === id);
   // 台鐵／捷運票價、開車國道里程在背景查，查到後重畫這頁
   const here = location.hash;
   prefetchFares(mine(transports), f.city).then((changed) => { if (changed && location.hash === here) render(); });
-  return detailHtml(f, { records: mine(records), lodgings: mine(lodgings), transports: mine(transports), foods: mine(foods), subs: mine(subs) });
+  prefetchWeather([f]).then((changed) => { if (changed && location.hash === here) render(); });
+  return detailHtml(f, { records: mine(records), lodgings: mine(lodgings), transports: mine(transports), foods: mine(foods), subs: mine(subs), checks: mine(checks) });
 }
 
 // 活動頁內容（新手導覽的範例頁也用這個）
-function detailHtml(f, { records, lodgings, transports, foods, subs }, banner = '') {
+function detailHtml(f, { records, lodgings, transports, foods, subs, checks = [] }, banner = '') {
   const id = f.id;
   return `${banner}
     <p class="back"><a href="#/festivals">${icon('arrow-left')}活動列表</a></p>
@@ -238,11 +258,13 @@ function detailHtml(f, { records, lodgings, transports, foods, subs }, banner = 
         <dt>類型</dt><dd>${esc(catLabel(f))}</dd>
         <dt>日期</dt><dd>${esc(festivalRange(f))}</dd>
         <dt>地點</dt><dd>${esc([f.city, f.venue].filter(Boolean).join('・') || '—')} ${parkingLink([f.city, f.venue].filter(Boolean).join(''))} ${foodLink(f.id, [f.city, f.venue].filter(Boolean).join(' '))}</dd>
+        ${weatherFor(f) ? `<dt>天氣</dt><dd class="wx-dd">${weatherHtml(f)}</dd>` : ''}
         <dt>售票日</dt><dd>${esc(f.ticket_sale_date || '—')}</dd>
         <dt>連結</dt><dd>${f.official_url || f.ticket_url ? `${link(f.official_url, '官網')} ${link(f.ticket_url, '售票')}` : '—'}</dd>
         ${f.note ? `<dt>備註</dt><dd class="pre">${esc(f.note)}</dd>` : ''}
       </dl>
     </section>
+    ${checklistSection(f, checks, { lodgings, transports })}
     ${section('小活動', 'sub_events', [...subs].sort(byDate('start_at')), id, (r) => subEventRow(r, f))}
     ${section('住房', 'lodgings', [...lodgings].sort(byDate('check_in')), id, lodgingRow, `<button data-action="find-lodging" data-id="${esc(id)}">${icon('search')}找住房</button>`)}
     ${section('交通', 'transports', [...transports].sort(byDate('depart_at')), id, transportRow, `<button data-action="find-transit" data-id="${esc(id)}">${icon('train')}查時刻表</button>`)}
@@ -261,7 +283,30 @@ function viewTourDemo() {
     transports: [{ id: 'd3', festival_id: f.id, direction: 'round', mode: 'hsr', status: 'idea', depart_at: `${day(30)}T09:00`, from_place: '台中', to_place: '南港' }],
     foods: [{ id: 'd4', festival_id: f.id, name: '範例小吃', kind: 'snack', address: '台北市南港區', budget: 150 }],
     records: [],
+    checks: [
+      { id: 'c1', festival_id: f.id, text: '確認票券／電子票', done: true, sort: 0 },
+      { id: 'c2', festival_id: f.id, text: '行動電源', done: true, sort: 1 },
+      { id: 'c3', festival_id: f.id, text: '輕便雨衣', done: false, sort: 2 },
+      { id: 'c4', festival_id: f.id, text: '防曬乳', done: false, sort: 3 },
+    ],
   }, '<p class="notice">這是導覽用的範例畫面，不會存檔。</p>');
+}
+
+// 行前清單：直接在頁面上勾選、新增、刪除，不用開表單
+function checklistSection(f, items, data) {
+  const list = [...items].sort(byOrder);
+  const { done, total } = progress(list);
+  const more = suggestions(f, data, list).length;
+  return `<section class="card" data-section="checklist">
+    <div class="head"><h2>行前清單 ${total ? `<span class="count">${done}／${total}</span>` : ''}</h2>
+      <span class="head-actions">${more ? `<button data-action="check-suggest" data-id="${esc(f.id)}">${icon('sparkles')}${total ? `加入建議（${more}）` : '套用建議清單'}</button>` : ''}</span></div>
+    ${total ? `<div class="bar wide" aria-hidden="true"><i style="width:${Math.round((done / total) * 100)}%"></i></div>
+    <ul class="checklist">${list.map((r) => `<li class="${r.done ? 'done' : ''}">
+      <label><input type="checkbox" data-check="${esc(r.id)}" ${r.done ? 'checked' : ''}><span>${esc(r.text)}</span></label>
+      <button type="button" class="icon-btn sm" data-action="check-del" data-id="${esc(r.id)}" title="刪除" aria-label="刪除「${esc(r.text)}」">${icon('x')}</button></li>`).join('')}</ul>`
+    : '<p class="muted empty">還沒有項目。可以先套用建議清單（依活動類型），再自己增減。</p>'}
+    <form class="check-add" data-check-add="${esc(f.id)}"><input name="text" maxlength="200" placeholder="新增一項，例如 雨衣、確認集合時間" aria-label="新增清單項目" autocomplete="off"><button type="submit">${icon('plus')}新增</button></form>
+  </section>`;
 }
 
 function section(title, table, rows, fid, rowFn, extra = '') {
@@ -329,7 +374,7 @@ async function viewRecords() {
 
 // ---------- 頁面：行前規劃 ----------
 async function viewPlans() {
-  const [festivals, lodgings, transports] = await Promise.all(['festivals', 'lodgings', 'transports'].map((t) => store.list(t)));
+  const [festivals, lodgings, transports, checks] = await Promise.all(['festivals', 'lodgings', 'transports', 'checklist_items'].map((t) => store.list(t)));
   const active = festivals.filter((f) => f.planning).sort(byDate('start_date'));
   const done = (rows) => rows.some((r) => ['booked', 'paid'].includes(r.status));
   if (!active.length) return '<h1>行前規劃</h1><p class="muted">還沒有標記待規劃的活動。到活動頁面按「標記待規劃」，就會出現在這裡。</p>';
@@ -343,7 +388,7 @@ async function viewPlans() {
         ${stub(f.start_date)}
         <div class="plan-body">
           <div class="head"><h2><a href="#/festivals/${esc(f.id)}">${esc(f.name)}</a></h2><span class="muted">${esc(festivalRange(f))}</span></div>
-          <p class="plan-status"><span>住房 ${st(L, '候選中')}<span class="muted">${L.length} 筆</span></span><span>交通 ${st(T, '規劃中')}<span class="muted">${T.length} 筆</span></span></p>
+          <p class="plan-status"><span>住房 ${st(L, '候選中')}<span class="muted">${L.length} 筆</span></span><span>交通 ${st(T, '規劃中')}<span class="muted">${T.length} 筆</span></span>${checkProgress(checks.filter((c) => c.festival_id === f.id))}</p>
           <p class="btn-row">
             <button class="small" data-new="lodgings" data-festival="${esc(f.id)}">${icon('plus')}住房</button>
             <button class="small" data-new="transports" data-festival="${esc(f.id)}">${icon('plus')}交通</button>
@@ -506,6 +551,22 @@ document.addEventListener('click', async (e) => {
         else openForm('transports', null, { festival_id: fid, ...values });
       },
     });
+  } else if (b.dataset.action === 'check-suggest') {
+    b.disabled = true;
+    const fid = b.dataset.id;
+    const all = await Promise.all(['festivals', 'lodgings', 'transports', 'checklist_items'].map((t) => store.list(t)));
+    const f = all[0].find((x) => x.id === fid);
+    const mine = (rows) => rows.filter((r) => r.festival_id === fid);
+    const items = mine(all[3]);
+    let sort = items.reduce((m, r) => Math.max(m, r.sort ?? 0), -1);
+    for (const text of suggestions(f, { lodgings: mine(all[1]), transports: mine(all[2]) }, items)) {
+      await store.save('checklist_items', null, { festival_id: fid, text, done: false, sort: ++sort });
+    }
+    render();
+  } else if (b.dataset.action === 'check-del') {
+    b.disabled = true;
+    await store.remove('checklist_items', b.dataset.id);
+    render();
   } else if (b.dataset.action === 'onboarding') {
     showOnboarding();
   } else if (b.dataset.action === 'find-food') {
@@ -546,6 +607,28 @@ document.addEventListener('submit', async (e) => {
   } finally {
     btn.disabled = false;
   }
+});
+
+// 行前清單：勾選即存；新增一項後游標留在輸入框，方便連續輸入
+document.addEventListener('change', async (e) => {
+  const id = e.target.dataset?.check;
+  if (!id) return;
+  e.target.closest('li')?.classList.toggle('done', e.target.checked);
+  await store.save('checklist_items', id, { done: e.target.checked });
+  render();
+});
+document.addEventListener('submit', async (e) => {
+  const form = e.target.closest('form[data-check-add]');
+  if (!form) return;
+  e.preventDefault();
+  const text = form.elements.text.value.trim();
+  if (!text) return;
+  form.elements.text.value = '';
+  const fid = form.dataset.checkAdd;
+  const items = (await store.list('checklist_items')).filter((r) => r.festival_id === fid);
+  await store.save('checklist_items', null, { festival_id: fid, text, done: false, sort: items.reduce((m, r) => Math.max(m, r.sort ?? 0), -1) + 1 });
+  await render();
+  document.querySelector(`form[data-check-add="${CSS.escape(fid)}"] input`)?.focus();
 });
 
 document.addEventListener('change', async (e) => {

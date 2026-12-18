@@ -89,6 +89,15 @@ export const TABLES = {
       { key: 'fuel_type', label: '油品', type: 'select', options: [['92', '92 無鉛'], ['95', '95 無鉛'], ['98', '98 無鉛'], ['diesel', '超級柴油']], default: '95' },
     ],
   },
+  checklist_items: {
+    label: '清單項目',
+    titleField: 'text',
+    fields: [
+      { key: 'festival_id', label: '活動', type: 'ref', ref: 'festivals', required: true },
+      { key: 'text', label: '內容', type: 'text', required: true },
+      { key: 'done', label: '完成', type: 'checkbox', text: '已完成' },
+    ],
+  },
   transports: {
     label: '交通',
     titleField: 'mode',
@@ -118,7 +127,7 @@ export const TABLES = {
 
 // 刪除活動時一併刪除的子資料（對應 SQL 的 ON DELETE CASCADE）
 export const CASCADE = {
-  festivals: [['attendances', 'festival_id'], ['lodgings', 'festival_id'], ['transports', 'festival_id'], ['foods', 'festival_id'], ['sub_events', 'festival_id']],
+  festivals: [['attendances', 'festival_id'], ['lodgings', 'festival_id'], ['transports', 'festival_id'], ['foods', 'festival_id'], ['sub_events', 'festival_id'], ['checklist_items', 'festival_id']],
 };
 
 // 開車的費用拆成：油錢（price）、停車費、ETC
