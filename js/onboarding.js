@@ -25,7 +25,7 @@ const STEPS = [
   },
   {
     route: 'detail', target: '[data-section="checklist"]', title: '行前清單',
-    text: '要準備的事和要帶的東西列在這裡，勾選就會記下。按「套用建議清單」會依活動類型帶入常用項目，再自己增減；總覽會顯示完成幾項。',
+    text: '要準備的事和要帶的東西列在這裡，勾選就會記下。按「自動產生清單」會依這個活動的類型、天氣、住房、交通和小活動整理一份，每項都寫了原因，勾掉不要的再加入；總覽會顯示完成幾項。',
   },
   {
     route: 'detail', target: '[data-section="sub_events"]', title: '小活動',

@@ -264,7 +264,7 @@ function detailHtml(f, { records, lodgings, transports, foods, subs, checks = []
         ${f.note ? `<dt>備註</dt><dd class="pre">${esc(f.note)}</dd>` : ''}
       </dl>
     </section>
-    ${checklistSection(f, checks, { lodgings, transports })}
+    ${checklistSection(f, checks, { lodgings, transports, subs, weather: weatherFor(f) })}
     ${section('小活動', 'sub_events', [...subs].sort(byDate('start_at')), id, (r) => subEventRow(r, f))}
     ${section('住房', 'lodgings', [...lodgings].sort(byDate('check_in')), id, lodgingRow, `<button data-action="find-lodging" data-id="${esc(id)}">${icon('search')}找住房</button>`)}
     ${section('交通', 'transports', [...transports].sort(byDate('depart_at')), id, transportRow, `<button data-action="find-transit" data-id="${esc(id)}">${icon('train')}查時刻表</button>`)}
@@ -297,14 +297,15 @@ function checklistSection(f, items, data) {
   const list = [...items].sort(byOrder);
   const { done, total } = progress(list);
   const more = suggestions(f, data, list).length;
+  const label = total ? `依活動補充（${more}）` : '自動產生清單';
   return `<section class="card" data-section="checklist">
     <div class="head"><h2>行前清單 ${total ? `<span class="count">${done}／${total}</span>` : ''}</h2>
-      <span class="head-actions">${more ? `<button data-action="check-suggest" data-id="${esc(f.id)}">${icon('sparkles')}${total ? `加入建議（${more}）` : '套用建議清單'}</button>` : ''}</span></div>
+      <span class="head-actions">${more ? `<button data-action="check-suggest" data-id="${esc(f.id)}">${icon('sparkles')}${label}</button>` : ''}</span></div>
     ${total ? `<div class="bar wide" aria-hidden="true"><i style="width:${Math.round((done / total) * 100)}%"></i></div>
     <ul class="checklist">${list.map((r) => `<li class="${r.done ? 'done' : ''}">
       <label><input type="checkbox" data-check="${esc(r.id)}" ${r.done ? 'checked' : ''}><span>${esc(r.text)}</span></label>
       <button type="button" class="icon-btn sm" data-action="check-del" data-id="${esc(r.id)}" title="刪除" aria-label="刪除「${esc(r.text)}」">${icon('x')}</button></li>`).join('')}</ul>`
-    : '<p class="muted empty">還沒有項目。可以先套用建議清單（依活動類型），再自己增減。</p>'}
+    : '<p class="muted empty">還沒有項目。按「自動產生清單」會依這個活動的類型、天氣、住房、交通和小活動整理一份，再自己增減。</p>'}
     <form class="check-add" data-check-add="${esc(f.id)}"><input name="text" maxlength="200" placeholder="新增一項，例如 雨衣、確認集合時間" aria-label="新增清單項目" autocomplete="off"><button type="submit">${icon('plus')}新增</button></form>
   </section>`;
 }
@@ -501,6 +502,45 @@ async function openForm(table, id, preset = {}) {
   };
 }
 
+// 自動產生清單：先列出建議和原因，勾掉不要的再加入
+async function openSuggestions(fid) {
+  const [festivals, lodgings, transports, subs, checks] = await Promise.all(['festivals', 'lodgings', 'transports', 'sub_events', 'checklist_items'].map((t) => store.list(t)));
+  const f = festivals.find((x) => x.id === fid);
+  if (!f) return;
+  const mine = (rows) => rows.filter((r) => r.festival_id === fid);
+  const items = mine(checks);
+  const list = suggestions(f, { lodgings: mine(lodgings), transports: mine(transports), subs: mine(subs), weather: weatherFor(f) }, items);
+  if (!list.length) { render(); return; }
+  $dialog.innerHTML = `<form method="dialog">
+    <h2>自動產生清單</h2>
+    <p class="muted">依「${esc(f.name)}」的類型、日期、天氣、住房、交通和小活動整理。勾掉不需要的，再按加入。</p>
+    <ul class="suggest-list">${list.map((x, i) => `<li><label><input type="checkbox" name="pick" value="${i}" checked><span><span class="sg-text">${esc(x.text)}</span><small class="sg-why">${esc(x.why)}</small></span></label></li>`).join('')}</ul>
+    <div class="actions-bar"><button type="button" class="linkish" data-x="toggle-all">全部取消勾選</button><span class="spacer"></span><button value="cancel" formnovalidate>取消</button><button value="ok" class="primary" data-x="ok">加入 ${list.length} 項</button></div>
+  </form>`;
+  const $form = $dialog.querySelector('form');
+  const sync = () => {
+    const n = $form.querySelectorAll('input[name=pick]:checked').length;
+    const ok = $form.querySelector('[data-x=ok]');
+    ok.textContent = `加入 ${n} 項`; ok.disabled = !n;
+    $form.querySelector('[data-x=toggle-all]').textContent = n ? '全部取消勾選' : '全部勾選';
+  };
+  $form.onchange = sync;
+  $form.querySelector('[data-x=toggle-all]').onclick = () => {
+    const on = !$form.querySelectorAll('input[name=pick]:checked').length;
+    $form.querySelectorAll('input[name=pick]').forEach((c) => { c.checked = on; });
+    sync();
+  };
+  $dialog.returnValue = '';
+  $dialog.showModal();
+  $dialog.onclose = async () => {
+    if ($dialog.returnValue !== 'ok') return;
+    const picks = [...$form.querySelectorAll('input[name=pick]:checked')].map((c) => list[Number(c.value)]);
+    let sort = items.reduce((m, r) => Math.max(m, r.sort ?? 0), -1);
+    for (const x of picks) await store.save('checklist_items', null, { festival_id: fid, text: x.text, done: false, sort: ++sort });
+    render();
+  };
+}
+
 // ---------- 事件委派 ----------
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('button');
@@ -552,17 +592,7 @@ document.addEventListener('click', async (e) => {
       },
     });
   } else if (b.dataset.action === 'check-suggest') {
-    b.disabled = true;
-    const fid = b.dataset.id;
-    const all = await Promise.all(['festivals', 'lodgings', 'transports', 'checklist_items'].map((t) => store.list(t)));
-    const f = all[0].find((x) => x.id === fid);
-    const mine = (rows) => rows.filter((r) => r.festival_id === fid);
-    const items = mine(all[3]);
-    let sort = items.reduce((m, r) => Math.max(m, r.sort ?? 0), -1);
-    for (const text of suggestions(f, { lodgings: mine(all[1]), transports: mine(all[2]) }, items)) {
-      await store.save('checklist_items', null, { festival_id: fid, text, done: false, sort: ++sort });
-    }
-    render();
+    openSuggestions(b.dataset.id);
   } else if (b.dataset.action === 'check-del') {
     b.disabled = true;
     await store.remove('checklist_items', b.dataset.id);

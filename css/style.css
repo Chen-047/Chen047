@@ -364,6 +364,16 @@ dialog.wide { width: min(820px, 98vw); }
 .check-add input { flex: 1; }
 .plan-status .check-progress { font-size: 14px; }
 
+/* 自動產生清單：建議與原因 */
+.suggest-list { list-style: none; margin: 0 0 8px; padding: 0; }
+.suggest-list li { border-bottom: 1px solid var(--line); }
+.suggest-list label { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; cursor: pointer; }
+.suggest-list input[type=checkbox] { width: 18px; height: 18px; margin: 2px 0 0; flex: none; }
+.suggest-list label > span { display: flex; flex-direction: column; min-width: 0; }
+.sg-why { color: var(--muted); font-size: 13px; line-height: 1.5; }
+.actions-bar .spacer { flex: 1; }
+.actions-bar .linkish { padding: 0; }
+
 /* ---------- 新手導覽（聚焦式）：亮框外面用超大陰影把畫面變暗；整層擋住點擊，只能按說明卡上的按鈕 ---------- */
 .tour { position: fixed; inset: 0; z-index: 1000; }
 .tour-hole { position: fixed; border-radius: var(--r-card); box-shadow: 0 0 0 200vmax rgba(20, 16, 12, .6); outline: 2px solid rgba(255, 255, 255, .9); outline-offset: 0; pointer-events: none; transition: left .28s var(--ease), top .28s var(--ease), width .28s var(--ease), height .28s var(--ease); }
