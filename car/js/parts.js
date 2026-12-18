@@ -2,6 +2,7 @@
 // 座標單位公尺：x＝車長（+x 朝車頭），y＝高（地面 0），z＝車寬（+z 為車身右側）
 // 車長 4.18、寬 1.765、高 1.59、軸距 2.56 → 前軸 x=1.28、後軸 x=-1.28
 // shape：box size=[長x,高y,寬z]；cyl size=[半徑,長度]（預設沿 y 軸）；torus size=[半徑,管徑]；sphere size=[半徑]
+// rotOrder：旋轉順序（預設 'XYZ'）
 // mirror：true 時在 -z 另放一個對稱零件（左右成對的柱子、燈等）
 
 const HALF_PI = Math.PI / 2;
@@ -117,13 +118,13 @@ export const PARTS = [
   },
   {
     id: 'steering-column', name: '轉向柱與電子輔助（EPS）', system: 'chassis', shape: 'cyl',
-    pos: [0.85, 0.78, -0.38], size: [0.025, 0.7], rot: [0, 0, 1.05], explode: [-0.1, 0.3, -0.2],
+    pos: [0.82, 0.74, -0.38], size: [0.025, 0.8], rot: [0, 0, 0.8], explode: [-0.1, 0.3, -0.2],
     desc: '連接方向盤和轉向機。柱上裝有電動輔助馬達（EPS），會依車速調整輔助力：停車時轉起來輕，高速時變重比較穩。台灣是左駕，所以轉向柱在車身左側。',
     links: ['steering-wheel', 'steering-rack'],
   },
   {
     id: 'steering-wheel', name: '方向盤', system: 'chassis', shape: 'torus',
-    pos: [0.52, 1.02, -0.38], size: [0.18, 0.022], rot: [0, HALF_PI, -0.45], explode: [-0.5, 0.3, -0.2],
+    pos: [0.52, 1.02, -0.38], size: [0.18, 0.022], rot: [0, HALF_PI, -0.76], rotOrder: 'ZYX', explode: [-0.5, 0.3, -0.2],
     desc: '駕駛輸入方向的地方，內含安全氣囊，也整合了定速、音響等控制按鍵。',
     links: ['steering-column'],
   },
