@@ -25,6 +25,10 @@ Repo → Settings → Pages → Source 選 `main` 分支根目錄，即可取得
 
 架構細節見 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
 
+## 汽車架構 3D 學習頁
+
+[`car/`](car/)：Toyota Yaris Cross 1.5L 汽油版的整車架構 3D 示意模型（獨立頁面，網址加 `/car/`）。測試：`node --test car/tests/*.test.mjs`、`node car/tests/smoke.mjs`。
+
 ## 版本號（避免新舊檔案混用）
 
 GitHub Pages 會讓瀏覽器把檔案暫存約 10 分鐘。`index.html` 裡每個 CSS／JS 檔都帶有 `?v=版本號`，版本號一變，瀏覽器就會一次重新下載全部新檔案。

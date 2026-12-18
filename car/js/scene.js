@@ -59,10 +59,11 @@ export function createScene(canvas) {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(38, 1, 0.05, 100);
-  camera.position.set(4.6, 2.7, 4.8);
+  const HOME_TARGET = new THREE.Vector3(0, 0.65, 0);
+  const HOME_OFFSET = new THREE.Vector3(4.6, 2.05, 4.8);
 
   const controls = new OrbitControls(camera, canvas);
-  controls.target.set(0, 0.65, 0);
+  controls.target.copy(HOME_TARGET);
   controls.enableDamping = true;
   controls.minDistance = 1.5;
   controls.maxDistance = 14;
@@ -156,12 +157,20 @@ export function createScene(canvas) {
       const inFocus = !focused || part.system === focused || part.id === selected;
       for (const it of items) {
         const m = it.mesh.material;
+        if (m.transparent === inFocus) m.needsUpdate = true; // 切換透明要重新編譯材質才會生效
         m.transparent = !inFocus;
         m.opacity = inFocus ? 1 : DIM_OPACITY;
         m.depthWrite = inFocus;
+        it.mesh.castShadow = inFocus;
         m.emissive.setHex(0x000000);
       }
     }
+  }
+
+  // 鏡頭中心往選取的零件靠一半，不完全跳過去，比較不會暈
+  function aimAt(id) {
+    targetGoal.copy(HOME_TARGET);
+    if (id) targetGoal.lerp(partCenter(id), 0.5);
   }
 
   function routePoint(route, t) {
@@ -181,9 +190,10 @@ export function createScene(canvas) {
     if (!w || !h) return;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    // 窄螢幕把鏡頭拉遠一點，整台車才放得進畫面
-    camera.fov = w / h < 0.8 ? 55 : 38;
     camera.updateProjectionMatrix();
+    // 畫面越窄，鏡頭拉越遠，整台車才放得進畫面
+    const far = Math.max(1, 1.45 / camera.aspect);
+    camera.position.copy(controls.target).addScaledVector(HOME_OFFSET, far);
   }
   new ResizeObserver(resize).observe(canvas.parentElement);
   resize();
@@ -223,7 +233,7 @@ export function createScene(canvas) {
     select(id) {
       selected = id && entries.has(id) ? id : null;
       applyLook();
-      targetGoal.copy(selected ? partCenter(selected) : new THREE.Vector3(0, 0.65, 0));
+      aimAt(selected);
     },
     setShellOpacity(v) {
       shell.material.opacity = v;
@@ -235,10 +245,14 @@ export function createScene(canvas) {
       for (const { items } of entries.values()) {
         for (const it of items) it.mesh.position.copy(it.base).addScaledVector(it.explode, explodeT);
       }
-      if (selected) targetGoal.copy(partCenter(selected));
+      aimAt(selected);
     },
     playPowerFlow(on) {
       flowGroup.visible = on;
+    },
+    // 測試用：目前被淡化的零件數
+    dimmedCount() {
+      return [...entries.values()].filter((e) => e.items[0].mesh.material.opacity < 1).length;
     },
     // 測試用：零件在螢幕上的位置（client 座標）
     screenPos(id) {
