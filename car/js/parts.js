@@ -286,7 +286,7 @@ export const PARTS = [
     pos: [1.91, 0.6, 0], size: [0.04, 0.4, 0.65], explode: [0.7, 0.1, 0],
     desc: '引擎的冷卻水流經這裡，靠迎面的風和風扇把熱散掉，再流回引擎。',
     links: ['engine', 'cooling-fan', 'coolant-hose', 'coolant-reservoir'],
-    care: '水溫錶偏高或地上有綠色／粉紅色液體要立刻檢查；冷卻液約 2～5 年更換（依手冊）。',
+    care: '水溫錶偏高或地上有粉紅色液體要立刻檢查。原廠使用長效冷卻液（Super Long Life Coolant），首次更換約 16 萬公里，之後約每 8 萬公里（以保養手冊為準）。',
   },
   {
     id: 'ac-condenser', name: '冷氣冷凝器', system: 'cooling', shape: 'box',

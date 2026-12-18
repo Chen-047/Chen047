@@ -38,3 +38,8 @@ test('欄位齊全', () => {
     assert.ok(p.name && p.desc, p.id);
   }
 });
+
+test('冷卻液保養：Toyota 長效冷卻液，首次約 16 萬公里', () => {
+  assert.match(byId.radiator.care, /16 萬公里/);
+  assert.doesNotMatch(byId.radiator.care, /2～5 年/);
+});

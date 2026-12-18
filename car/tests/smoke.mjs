@@ -96,6 +96,26 @@ try {
     await phone.touchscreen.tap(p.x, p.y);
     await phone.waitForSelector('#info[data-part]', { timeout: 3000 });
   });
+  await check('手機：雙指縮放（一指不動）不會選到零件', async () => {
+    await phone.evaluate(() => window.__car.select(null));
+    await phone.evaluate(() => document.getElementById('info').removeAttribute('data-part'));
+    const a = await phone.evaluate(() => window.__car.screenPos('engine'));
+    const b = { x: a.x - 80, y: a.y - 60 };
+    const cdp = await phone.context().newCDPSession(phone);
+    const tp = (p, id) => ({ x: p.x, y: p.y, id });
+    // 移動的手指先放，不動的手指（壓在引擎上）後放、最後才抬起
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [tp(b, 2)] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [tp(b, 2), tp(a, 1)] });
+    let last = b;
+    for (let i = 1; i <= 5; i++) {
+      last = { x: b.x - i * 12, y: b.y - i * 8 };
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [tp(last, 2), tp(a, 1)] });
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [tp(a, 1)] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await phone.waitForTimeout(300);
+    assert.equal(await phone.getAttribute('#info', 'data-part'), null);
+  });
   if (shotDir) await phone.screenshot({ path: `${shotDir}/phone.png` });
 
   const broken = await browser.newPage();

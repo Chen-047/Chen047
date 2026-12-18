@@ -31,17 +31,32 @@ async function start() {
 
   const ui = initUI(scene);
 
-  let down = null;
-  canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, id: e.pointerId }; });
-  canvas.addEventListener('pointerup', (e) => {
-    if (!down || down.id !== e.pointerId) return;
-    const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
-    down = null;
+  // 只有「單指、幾乎沒移動」才算點選；過程中曾有第二根手指（雙指縮放）就整個取消
+  const active = new Map(); // pointerId → { x, y }
+  let tap = null; // { id, x, y, maxMove, cancelled }
+  canvas.addEventListener('pointerdown', (e) => {
+    active.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (active.size === 1) tap = { id: e.pointerId, x: e.clientX, y: e.clientY, maxMove: 0, cancelled: false };
+    else if (tap) tap.cancelled = true;
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (tap && e.pointerId === tap.id) {
+      tap.maxMove = Math.max(tap.maxMove, Math.hypot(e.clientX - tap.x, e.clientY - tap.y));
+    }
+  });
+  const release = (e) => {
+    active.delete(e.pointerId);
+    if (!tap || e.pointerId !== tap.id) return;
+    const t = tap;
+    tap = null;
+    if (e.type !== 'pointerup' || t.cancelled) return;
+    const moved = Math.max(t.maxMove, Math.hypot(e.clientX - t.x, e.clientY - t.y));
     if (moved > DRAG_THRESHOLD) return;
     const id = scene.pick(e.clientX, e.clientY);
     if (id) ui.showPart(id);
-  });
-  canvas.addEventListener('pointercancel', () => { down = null; });
+  };
+  canvas.addEventListener('pointerup', release);
+  canvas.addEventListener('pointercancel', release);
 
   window.__car = scene;
 }
