@@ -92,7 +92,7 @@ const place = (t) => String(t || '').trim();
 // 瀏覽器直接查 OpenStreetMap（Nominatim）：補 TDX 查不到的店名、地標，以及 TDX 額度用完的時候
 // Nominatim 不接受雲端主機呼叫，只能從使用者的瀏覽器查；規定每秒最多 1 次。回傳 null＝查不到、undefined＝連不上
 let lastOsm = 0;
-async function osmGeocode(q) {
+export async function osmGeocode(q) {
   const wait = lastOsm + 1100 - Date.now();
   if (wait > 0) await new Promise((ok) => setTimeout(ok, wait));
   lastOsm = Date.now();
