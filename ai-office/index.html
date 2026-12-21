@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 辦公室</title>
+<meta name="claude:search" content="像素風的 AI 辦公室，把正在工作的 AI 代理畫成小員工：打字、看螢幕、思考、舉牌等你回覆、去倒咖啡或坐沙發休息。右側列出每位員工的狀態和動態紀錄。可切換示範模式（假資料）和即時模式（讀取本機 Claude Code 狀態）。">
+<style>
+:root{--bg:#14161c;--panel:#1c1f28;--line:#2b2f3d;--text:#e7e7ea;--mute:#8d92a3;--accent:#f2b84b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,-apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+h1{font-size:16px;margin:0;font-weight:600}
+.sub{color:var(--mute);font-size:13px}
+.mode{margin-left:auto;display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.mode button{background:none;border:0;color:var(--mute);padding:6px 12px;font:inherit;cursor:pointer}
+.mode button.on{background:var(--line);color:var(--text)}
+main{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:16px;padding:16px 20px;max-width:1320px;margin:0 auto}
+@media(max-width:860px){main{grid-template-columns:1fr;padding:12px}}
+.stage{position:relative;width:100%;aspect-ratio:320/200;border-radius:8px;overflow:hidden;background:#000}
+canvas{width:100%;height:100%;image-rendering:pixelated;display:block}
+.ov{position:absolute;inset:0;pointer-events:none;font-size:clamp(9px,1.15vw,13px)}
+.bubble{position:absolute;transform:translate(-50%,-100%);background:#fbfaf6;color:#23252b;padding:1px .6em;border-radius:4px;white-space:nowrap;box-shadow:0 1px 0 rgba(0,0,0,.35);max-width:14em;overflow:hidden;text-overflow:ellipsis}
+.bubble::after{content:"";position:absolute;left:50%;bottom:-4px;margin-left:-4px;border:4px solid transparent;border-bottom:0;border-top-color:#fbfaf6}
+.bubble.waiting{background:var(--accent);font-weight:600;animation:bob 1s ease-in-out infinite}
+.bubble.waiting::after{border-top-color:var(--accent)}
+@keyframes bob{50%{margin-top:-3px}}
+.tag{position:absolute;transform:translate(-50%,0);font-size:.85em;color:#f6ead4;background:rgba(48,28,14,.8);padding:0 .45em;border-radius:3px;white-space:nowrap}
+.hint{margin:10px 2px 0;color:var(--mute);font-size:13px;min-height:1.5em}
+.hint code{background:var(--line);padding:1px 5px;border-radius:4px;color:var(--text)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-bottom:12px}
+.card h2{font-size:13px;margin:0 0 8px;color:var(--mute);font-weight:500}
+ul,ol{list-style:none;margin:0;padding:0}
+#list li{display:grid;grid-template-columns:10px 1fr auto;gap:2px 8px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+#list li:first-child{border-top:0}
+.dot{width:10px;height:10px;border-radius:2px}
+.nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dt{grid-column:2/4;color:var(--mute);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip{font-size:11px;padding:0 6px;border-radius:3px;background:var(--line);color:var(--text)}
+.chip.waiting{background:var(--accent);color:#2a1e05}
+.chip.typing{background:#2f5b46}.chip.reading{background:#33507a}.chip.thinking{background:#5a3f78}
+#log{max-height:260px;overflow:auto;font-size:12px}
+#log li{padding:3px 0;color:var(--mute)}
+#log b{color:var(--text);font-weight:500}
+.empty{color:var(--mute);font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <h1>AI 辦公室</h1>
+  <span class="sub" id="sub">示範模式：假資料</span>
+  <div class="mode" role="group" aria-label="模式">
+    <button id="bDemo" class="on">示範</button>
+    <button id="bLive">即時</button>
+  </div>
+</header>
+<main>
+  <div>
+    <div class="stage">
+      <canvas id="cv"></canvas>
+      <div class="ov" id="ov"></div>
+    </div>
+    <p class="hint" id="hint"></p>
+  </div>
+  <aside>
+    <section class="card"><h2>員工</h2><ul id="list"></ul></section>
+    <section class="card"><h2>動態</h2><ol id="log"></ol></section>
+  </aside>
+</main>
+<script>
+'use strict';
+// ───────── 畫布 ─────────
+const W = 320, H = 200;
+const cv = document.getElementById('cv');
+cv.width = W; cv.height = H;
+const g = cv.getContext('2d');
+const R = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), w, h); };
+const rnd = (a, b) => a + Math.random() * (b - a);
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+function hash(s) { let h = 2166136261; for (const ch of String(s)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+
+// ───────── 場景配置 ─────────
+const LANE_X = 230;               // 桌子右邊的直走道
+const DOOR = { x: 70, y: 46 };
+const DESKS = [];
+for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) {
+  const cx = 38 + c * 65, y = 58 + r * 60;
+  DESKS.push({ cx, y, seat: { x: cx, y: y + 28 }, aisle: r ? 165 : 100, agent: null, deco: (r * 3 + c) % 3 });
+}
+const SPOTS = [
+  { x: 286, y: 58, face: 'up', pose: 'stand', label: '倒咖啡' },
+  { x: 246, y: 58, face: 'up', pose: 'stand', label: '喝水' },
+  { x: 262, y: 162, face: 'down', pose: 'sofa', label: '沙發上休息' },
+  { x: 284, y: 162, face: 'down', pose: 'sofa', label: '沙發上休息' },
+  { x: 302, y: 112, face: 'left', pose: 'stand', label: '伸懶腰' },
+  { x: 250, y: 120, face: 'right', pose: 'stand', label: '發呆' },
+];
+
+const LOOKS = {
+  shirt: ['#e8684a', '#4a90e2', '#4fb36a', '#b47ad6', '#e2b950', '#4fb3bf', '#e07aa5'],
+  hair: ['#2b1d14', '#7a4b22', '#d9a441', '#1d1d2e', '#a8442a', '#d9d6cf'],
+  skin: ['#f1c7a0', '#e0ac80', '#c68a5e', '#f5d6b8'],
+  pants: ['#2f3a55', '#3b3b44', '#4a3a2c', '#24303a'],
+};
+
+// ───────── 靜態背景（只畫一次）─────────
+const bg = document.createElement('canvas'); bg.width = W; bg.height = H;
+(function drawBackground() {
+  const b = bg.getContext('2d');
+  const F = (x, y, w, h, c) => { b.fillStyle = c; b.fillRect(x, y, w, h); };
+  // 木地板
+  const woods = ['#a77a52', '#9f734c', '#ad8058', '#9a6f49'];
+  for (let y = 40, row = 0; y < H; y += 8, row++) {
+    for (let x = -(row % 2) * 12; x < LANE_X + 4; x += 24) {
+      F(x, y, 24, 8, woods[hash(x + ':' + y) % 4]);
+      F(x, y + 7, 24, 1, '#86603e'); F(x, y, 1, 8, '#8b6441');
+    }
+  }
+  // 休息區地磚
+  for (let y = 40; y < H; y += 10) for (let x = LANE_X + 4; x < W; x += 10)
+    F(x, y, 10, 10, ((x + y) / 10) % 2 ? '#cfd4d9' : '#c3c9cf');
+  F(LANE_X + 3, 40, 1, H - 40, '#7c5a3a');
+  // 地毯
+  F(244, 142, 62, 40, '#5d7a8c'); F(246, 144, 58, 36, '#6c8ea1');
+  for (let x = 250; x < 302; x += 6) F(x, 160, 3, 1, '#87a9bb');
+  // 牆
+  F(0, 0, W, 40, '#4b5672'); F(0, 0, W, 3, '#3a4360');
+  for (let x = 0; x < W; x += 16) F(x, 3, 1, 35, '#47516b');
+  F(0, 37, W, 4, '#2c3143'); F(0, 41, W, 1, '#1f2330');
+  // 窗戶
+  for (const wx of [16, 112]) {
+    F(wx - 2, 6, 48, 26, '#d9d2c2');
+    F(wx, 8, 44, 22, '#8fcdf0'); F(wx, 8, 44, 7, '#b8e2f7');
+    F(wx + 5, 18, 9, 3, '#ffffff'); F(wx + 8, 16, 6, 2, '#ffffff');
+    F(wx + 21, 8, 2, 22, '#d9d2c2'); F(wx, 18, 44, 2, '#d9d2c2');
+    F(wx - 3, 31, 50, 2, '#bfb6a3');
+  }
+  // 門
+  F(61, 10, 18, 31, '#5b3a22'); F(63, 12, 14, 29, '#7d5130');
+  F(65, 14, 10, 10, '#8a5b37'); F(65, 27, 10, 11, '#8a5b37'); F(74, 26, 2, 2, '#e8c56a');
+  // 時鐘外框（指針動態畫）
+  for (let dy = -7; dy <= 7; dy++) for (let dx = -7; dx <= 7; dx++) {
+    const d = dx * dx + dy * dy;
+    if (d <= 49) F(166 + dx, 18 + dy, 1, 1, d > 36 ? '#2a2d36' : '#f4f1ea');
+  }
+  // 白板
+  F(176, 7, 50, 25, '#9aa0ab'); F(178, 9, 46, 21, '#f7f7f4');
+  F(181, 12, 18, 1, '#3b6fd6'); F(181, 15, 12, 1, '#3b6fd6'); F(181, 18, 15, 1, '#3b6fd6');
+  F(203, 12, 8, 6, '#e04f4f'); F(204, 13, 6, 4, '#f7f7f4'); F(214, 14, 6, 1, '#e04f4f');
+  F(200, 22, 20, 1, '#2d9b5a'); F(206, 20, 1, 5, '#2d9b5a'); F(181, 24, 8, 3, '#f5d547');
+  F(178, 30, 46, 2, '#7d838e');
+  // 休息區：飲水機、流理台、咖啡機
+  F(240, 16, 11, 9, '#a9d8f2'); F(241, 17, 9, 3, '#d2ecfa');
+  F(239, 25, 13, 21, '#e9ecef'); F(239, 25, 13, 1, '#c7ccd2'); F(244, 30, 3, 2, '#5a6270');
+  F(258, 34, 60, 4, '#d8cbb5'); F(258, 38, 60, 9, '#8e6c4d'); F(258, 38, 60, 1, '#6e5139');
+  for (const cx2 of [272, 300]) F(cx2, 41, 1, 3, '#d8cbb5');
+  F(282, 19, 16, 15, '#30333c'); F(284, 21, 12, 5, '#4b4f5c'); F(288, 28, 4, 6, '#1b1d22');
+  F(285, 22, 2, 1, '#e05a4a'); F(289, 31, 2, 3, '#f0ede6');
+  F(263, 30, 4, 4, '#e8e2d6'); F(268, 31, 4, 3, '#4a90e2'); F(306, 26, 8, 8, '#3a7d44'); F(308, 22, 4, 5, '#4fa35b');
+  // 沙發
+  F(250, 146, 50, 9, '#a6493c'); F(250, 146, 50, 2, '#c45a4a');
+  F(248, 150, 4, 16, '#8f3d32'); F(298, 150, 4, 16, '#8f3d32');
+  F(252, 155, 46, 9, '#b75243'); F(274, 155, 1, 9, '#8f3d32'); F(252, 164, 46, 2, '#7a342b');
+  // 盆栽
+  const plant = (x, y) => {
+    F(x - 4, y - 6, 8, 7, '#b7643a'); F(x - 5, y - 7, 10, 2, '#9b5230');
+    F(x - 6, y - 15, 5, 8, '#3a7d44'); F(x + 1, y - 17, 5, 10, '#4fa35b'); F(x - 2, y - 20, 4, 12, '#5cb868');
+  };
+  plant(10, 196); plant(222, 58); plant(312, 196);
+})();
+
+// ───────── 角色 ─────────
+const SPEED = 42; // 每秒像素
+const agents = new Map();
+let listDirty = true;
+
+class Agent {
+  constructor(id, name) {
+    this.id = id; this.name = name;
+    const h = hash(id);
+    this.look = {
+      shirt: LOOKS.shirt[h % LOOKS.shirt.length],
+      hair: LOOKS.hair[(h >>> 4) % LOOKS.hair.length],
+      skin: LOOKS.skin[(h >>> 8) % LOOKS.skin.length],
+      pants: LOOKS.pants[(h >>> 12) % LOOKS.pants.length],
+    };
+    this.x = DOOR.x; this.y = DOOR.y;
+    this.path = []; this.dir = 'down'; this.pose = 'stand';
+    this.state = 'arriving'; this.detail = '上班途中';
+    this.desk = DESKS.find(d => !d.agent) || null;
+    if (this.desk) this.desk.agent = this;
+    this.spot = null; this.wanderAt = 0; this.leaving = false;
+    this.changedAt = performance.now(); this.blink = rnd(2, 5);
+  }
+  get moving() { return this.path.length > 0; }
+  goTo(p, after) {
+    this.path = route(this, p); this.after = after;
+    if (!this.path.length && after) after();
+  }
+  releaseSpot() { if (this.spot) { this.spot.taken = null; this.spot = null; } }
+  setStatus(state, detail) {
+    if (this.leaving) return;
+    const changed = state !== this.state || detail !== this.detail;
+    this.state = state; this.detail = detail;
+    if (changed) { this.changedAt = performance.now(); listDirty = true; addLog(this, state, detail); }
+    if (['typing', 'reading', 'thinking', 'waiting'].includes(state)) {
+      if (!this.desk) return;
+      const pose = state === 'waiting' ? 'stand' : 'sit';
+      const s = this.desk.seat;
+      if (Math.abs(this.x - s.x) < 1 && Math.abs(this.y - s.y) < 1 && !this.moving) { this.pose = pose; this.dir = pose === 'sit' ? 'up' : 'down'; return; }
+      const end = this.path[this.path.length - 1];
+      if (end && end.x === s.x && end.y === s.y) { this.after = () => this.seat(pose); return; }
+      this.releaseSpot(); this.pose = 'stand';
+      this.goTo(s, () => this.seat(pose));
+    } else if (state === 'idle' && changed) {
+      this.goIdle();
+    }
+  }
+  seat(pose) { this.pose = pose; this.dir = pose === 'sit' ? 'up' : 'down'; }
+  goIdle() {
+    const free = SPOTS.filter(s => !s.taken || s.taken === this);
+    if (!free.length) return;
+    const s = pick(free);
+    this.releaseSpot(); s.taken = this; this.spot = s; this.pose = 'stand';
+    this.goTo(s, () => { this.pose = s.pose === 'sofa' ? 'sofa' : 'stand'; this.dir = s.face; this.wanderAt = performance.now() + rnd(7000, 14000); });
+  }
+  leave() {
+    this.leaving = true; this.state = 'leaving'; this.detail = '下班'; listDirty = true;
+    addLog(this, 'leaving', '下班了');
+    this.releaseSpot(); this.pose = 'stand';
+    this.goTo(DOOR, () => {
+      if (this.desk && this.desk.agent === this) this.desk.agent = null;
+      agents.delete(this.id); listDirty = true;
+    });
+  }
+  update(dt, now) {
+    if (this.path.length) {
+      const p = this.path[0];
+      const dx = p.x - this.x, dy = p.y - this.y, dist = Math.hypot(dx, dy);
+      const step = SPEED * dt;
+      if (Math.abs(dx) > Math.abs(dy)) this.dir = dx > 0 ? 'right' : 'left'; else this.dir = dy > 0 ? 'down' : 'up';
+      if (dist <= step) { this.x = p.x; this.y = p.y; this.path.shift(); if (!this.path.length && this.after) { const f = this.after; this.after = null; f(); } }
+      else { this.x += dx / dist * step; this.y += dy / dist * step; }
+    } else if (this.state === 'idle' && this.spot && now > this.wanderAt && this.wanderAt) {
+      this.wanderAt = 0; this.goIdle();
+    }
+  }
+}
+
+function aisleOf(p) {
+  if (p.x >= LANE_X) return p.y;
+  return p.y <= 110 ? 100 : 165;
+}
+function route(a, to) {
+  const from = { x: a.x, y: a.y };
+  let pts;
+  if (from.x >= LANE_X && to.x >= LANE_X) pts = [{ x: from.x, y: to.y }, to];
+  else {
+    const a0 = aisleOf(from), a1 = aisleOf(to);
+    pts = (from.x < LANE_X && to.x < LANE_X && a0 === a1)
+      ? [{ x: from.x, y: a0 }, { x: to.x, y: a0 }, to]
+      : [{ x: from.x, y: a0 }, { x: LANE_X, y: a0 }, { x: LANE_X, y: a1 }, { x: to.x, y: a1 }, to];
+  }
+  const out = []; let last = from;
+  for (const p of pts) { if (Math.abs(p.x - last.x) > .5 || Math.abs(p.y - last.y) > .5) { out.push({ x: p.x, y: p.y }); last = p; } }
+  return out;
+}
+
+// ───────── 繪製 ─────────
+const CODE_COLS = ['#7fdbca', '#f78c6c', '#c3e88d', '#82aaff', '#c792ea'];
+function drawDesk(d, t) {
+  const { cx, y } = d, a = d.agent;
+  // 桌面與桌腳
+  R(cx - 18, y, 36, 10, '#c08a58'); R(cx - 18, y, 36, 1, '#d6a272'); R(cx - 18, y + 10, 36, 4, '#83552f');
+  R(cx - 17, y + 14, 2, 3, '#5d3b20'); R(cx + 15, y + 14, 2, 3, '#5d3b20');
+  // 小擺設
+  if (d.deco === 0) { R(cx + 10, y + 2, 3, 3, '#f0ede6'); R(cx + 13, y + 3, 1, 1, '#f0ede6'); }
+  if (d.deco === 1) { R(cx - 15, y + 2, 6, 4, '#f4f1e8'); R(cx - 14, y + 1, 6, 4, '#fbf9f2'); }
+  if (d.deco === 2) { R(cx + 11, y - 3, 4, 4, '#b7643a'); R(cx + 10, y - 7, 6, 4, '#4fa35b'); }
+  // 螢幕
+  R(cx - 1, y - 1, 2, 3, '#2a2c33'); R(cx - 4, y + 1, 8, 1, '#2a2c33');
+  R(cx - 9, y - 12, 18, 12, '#20232b');
+  const sx = cx - 8, sy = y - 11, sw = 16, sh = 9;
+  const st = a && !a.leaving ? a.state : 'off';
+  const atDesk = a && !a.moving && Math.abs(a.x - d.seat.x) < 1 && Math.abs(a.y - d.seat.y) < 1;
+  if (st === 'typing' && atDesk) {
+    R(sx, sy, sw, sh, '#1d2233');
+    const tick = Math.floor(t * 5);
+    for (let i = 0; i < 4; i++) {
+      const hh = hash(d.cx + ':' + (tick + i));
+      R(sx + 1 + (hh % 3), sy + 1 + i * 2, 3 + (hh >>> 3) % 10, 1, CODE_COLS[(hh >>> 7) % 5]);
+    }
+    if (Math.floor(t * 3) % 2) R(sx + 2, sy + 7, 1, 1, '#ffffff');
+  } else if (st === 'reading' && atDesk) {
+    R(sx, sy, sw, sh, '#e9e9e4');
+    const off = Math.floor(t * 2) % 2;
+    for (let i = 0; i < 4; i++) R(sx + 2, sy + 1 + i * 2 + off, 8 + (i * 3 % 5), 1, '#9a9ca3');
+  } else if (st === 'thinking' && atDesk) {
+    R(sx, sy, sw, sh, '#1d2233');
+    const k = Math.floor(t * 3) % 4;
+    for (let i = 0; i < 3; i++) R(sx + 4 + i * 3, sy + 4, 2, 1, i < k ? '#c792ea' : '#3a3f55');
+  } else if (st === 'waiting') {
+    R(sx, sy, sw, sh, Math.floor(t * 2) % 2 ? '#f2b84b' : '#6b5420');
+    R(sx + 7, sy + 1, 2, 4, '#2a1e05'); R(sx + 7, sy + 6, 2, 2, '#2a1e05');
+  } else if (a && !a.leaving) {
+    R(sx, sy, sw, sh, '#0e1a2b');
+    const p = Math.floor(t * 4);
+    R(sx + (p % (sw - 2)) + 1, sy + 1 + (Math.floor(p / 3) % (sh - 2)), 1, 1, '#4fb3bf');
+  } else {
+    R(sx, sy, sw, sh, '#121318');
+  }
+  // 鍵盤
+  R(cx - 6, y + 4, 12, 3, '#d9dbe0'); R(cx - 6, y + 6, 12, 1, '#a9adb6');
+  // 空椅子
+  if (!atDesk) { R(cx - 5, y + 20, 10, 4, '#454b5c'); R(cx - 5, y + 20, 10, 1, '#5a6175'); R(cx - 4, y + 24, 8, 3, '#30343f'); }
+}
+
+function drawAgent(a, t) {
+  const x = Math.round(a.x), y = Math.round(a.y), C = a.look;
+  g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(x - 4, y - 1, 9, 2);
+  if (a.pose === 'sit') {
+    // 背影坐在桌前
+    R(x - 4, y - 4, 8, 3, '#30343f');
+    R(x - 3, y - 11, 6, 7, C.shirt);
+    const typing = a.state === 'typing', k = typing ? Math.floor(t * 9) % 2 : 0;
+    const bobY = a.state === 'reading' ? Math.floor(t * 1.5) % 2 : 0;
+    R(x - 4, y - 13 - k, 1, 4, C.shirt); R(x + 3, y - 13 - (typing ? 1 - k : 0), 1, 4, C.shirt);
+    R(x - 4, y - 14 - k, 1, 1, C.skin); R(x + 3, y - 14 - (typing ? 1 - k : 0), 1, 1, C.skin);
+    R(x - 3, y - 16 + bobY, 6, 5, C.hair); R(x - 2, y - 11 + bobY, 4, 1, C.skin);
+    R(x - 4, y - 7, 8, 4, '#454b5c'); R(x - 4, y - 7, 8, 1, '#5a6175');
+    return;
+  }
+  const sofa = a.pose === 'sofa';
+  const step = a.moving ? Math.floor(t * 8) % 2 : 0;
+  if (sofa) {
+    R(x - 3, y - 5, 6, 2, C.pants); R(x - 3, y - 3, 2, 3, C.pants); R(x + 1, y - 3, 2, 3, C.pants);
+  } else {
+    R(x - 2, y - 4, 2, 4 - step, C.pants); R(x + 1, y - 4, 2, 3 + step, C.pants);
+    R(x - 2, y - 1 + (step ? -1 : 0), 2, 1, '#1d1f26'); R(x + 1, y - 1, 2, 1, '#1d1f26');
+  }
+  const by = sofa ? y - 11 : y - 10;
+  R(x - 3, by, 6, 6, C.shirt);
+  const swing = a.moving ? (step ? 1 : -1) : 0;
+  R(x - 4, by + 1 + swing, 1, 4, C.shirt); R(x + 3, by + 1 - swing, 1, 4, C.shirt);
+  R(x - 4, by + 5 + swing, 1, 1, C.skin); R(x + 3, by + 5 - swing, 1, 1, C.skin);
+  if (a.state === 'idle' && !a.moving && a.spot && a.spot.label === '倒咖啡') R(x + 4, by + 3, 2, 2, '#f4f1ea');
+  const hy = by - 5;
+  R(x - 3, hy, 6, 5, C.skin);
+  if (a.dir === 'up') { R(x - 3, hy - 1, 6, 6, C.hair); }
+  else {
+    R(x - 3, hy - 1, 6, 2, C.hair); R(x - 3, hy + 1, 1, 2, C.hair); R(x + 2, hy + 1, 1, 2, C.hair);
+    const dx = a.dir === 'left' ? -1 : a.dir === 'right' ? 1 : 0;
+    const blink = (t % a.blink) < .12;
+    if (!blink) { R(x - 2 + dx, hy + 2, 1, 1, '#22242a'); R(x + 1 + dx, hy + 2, 1, 1, '#22242a'); }
+    if (a.state === 'waiting') R(x - 1 + dx, hy + 4, 2, 1, '#9b4a3a');
+  }
+}
+
+function drawClock() {
+  const d = new Date(), cx = 166, cy = 18;
+  const hand = (ang, len, col) => { for (let i = 0; i <= len; i++) R(cx + Math.round(Math.sin(ang) * i), cy - Math.round(Math.cos(ang) * i), 1, 1, col); };
+  hand((d.getHours() % 12 + d.getMinutes() / 60) / 12 * Math.PI * 2, 3, '#2a2d36');
+  hand(d.getMinutes() / 60 * Math.PI * 2, 5, '#2a2d36');
+  hand(d.getSeconds() / 60 * Math.PI * 2, 5, '#d64a3a');
+}
+function drawSteam(t) {
+  for (let i = 0; i < 3; i++) {
+    const p = (t * .6 + i / 3) % 1;
+    g.fillStyle = `rgba(255,255,255,${.55 * (1 - p)})`;
+    g.fillRect(290 + Math.round(Math.sin(t * 3 + i) * 1.5), 18 - Math.round(p * 10), 1, 1);
+  }
+}
+
+// ───────── 泡泡與名牌（HTML 疊在畫布上）─────────
+const ov = document.getElementById('ov');
+const els = new Map();
+function el(key, cls) {
+  let e = els.get(key);
+  if (!e) { e = document.createElement('div'); e.className = cls; ov.appendChild(e); els.set(key, e); }
+  e._seen = true; return e;
+}
+function bubbleText(a, now) {
+  if (a.state === 'waiting') return '等你回覆！';
+  if (a.moving) return a.leaving ? '' : (a.state === 'arriving' ? '' : null);
+  if (a.state === 'thinking') return '思考中' + '.'.repeat(1 + Math.floor(now / 400) % 3);
+  if (a.state === 'typing' || a.state === 'reading') return a.detail;
+  if (a.state === 'idle' && now - a.changedAt < 5000) return a.detail;
+  return '';
+}
+function drawOverlay(now) {
+  for (const e of els.values()) e._seen = false;
+  for (const d of DESKS) if (d.agent) {
+    const e = el('tag:' + d.cx + ':' + d.y, 'tag');
+    e.textContent = d.agent.name;
+    e.style.left = d.cx / W * 100 + '%'; e.style.top = (d.y + 29) / H * 100 + '%';
+  }
+  for (const a of agents.values()) {
+    const txt = bubbleText(a, now);
+    if (!txt) continue;
+    const e = el('b:' + a.id, 'bubble');
+    e.textContent = txt; e.className = 'bubble' + (a.state === 'waiting' ? ' waiting' : '');
+    const atDesk = a.desk && !a.moving && Math.abs(a.x - a.desk.seat.x) < 1 && Math.abs(a.y - a.desk.seat.y) < 1;
+    const top = atDesk ? a.desk.y - 13 : a.y - 18;
+    e.style.left = Math.min(Math.max(a.x, 22), W - 22) / W * 100 + '%'; e.style.top = top / H * 100 + '%';
+  }
+  for (const [k, e] of els) if (!e._seen) { e.remove(); els.delete(k); }
+}
+
+// ───────── 主迴圈 ─────────
+let lastT = performance.now();
+function frame(now) {
+  const dt = Math.min(.05, (now - lastT) / 1000); lastT = now;
+  const t = now / 1000;
+  for (const a of agents.values()) a.update(dt, now);
+  g.drawImage(bg, 0, 0);
+  drawClock(); drawSteam(t);
+  const items = DESKS.map(d => ({ y: d.y + 14, f: () => drawDesk(d, t) }));
+  for (const a of agents.values()) items.push({ y: a.y, f: () => drawAgent(a, t) });
+  items.sort((p, q) => p.y - q.y).forEach(i => i.f());
+  drawOverlay(now);
+  if (listDirty) renderList();
+  requestAnimationFrame(frame);
+}
+
+// ───────── 右側面板 ─────────
+const LABEL = { arriving: '上班中', typing: '打字中', reading: '閱讀中', thinking: '思考中', waiting: '等你', idle: '休息中', leaving: '下班' };
+const listEl = document.getElementById('list'), logEl = document.getElementById('log');
+function renderList() {
+  listDirty = false;
+  if (!agents.size) { listEl.innerHTML = '<li class="empty">辦公室現在沒人</li>'; return; }
+  listEl.innerHTML = '';
+  for (const a of agents.values()) {
+    const li = document.createElement('li');
+    li.innerHTML = `<span class="dot" style="background:${a.look.shirt}"></span><span class="nm"></span><span class="chip ${a.state}">${LABEL[a.state] || a.state}</span><span class="dt"></span>`;
+    li.querySelector('.nm').textContent = a.name;
+    li.querySelector('.dt').textContent = a.detail || '';
+    listEl.appendChild(li);
+  }
+}
+function addLog(a, state, detail) {
+  const li = document.createElement('li');
+  const time = new Date().toLocaleTimeString('zh-TW', { hour12: false });
+  li.innerHTML = `${time} <b></b>：<span></span>`;
+  li.querySelector('b').textContent = a.name;
+  li.querySelector('span').textContent = state === 'waiting' ? '等你回覆' : (detail || LABEL[state]);
+  logEl.prepend(li);
+  while (logEl.children.length > 60) logEl.lastChild.remove();
+}
+
+// ───────── 示範模式：假資料 ─────────
+const DEMO = ['Chen047', '部落格', '記帳 App', 'API 伺服器', '小遊戲'];
+const FILES = ['index.html', 'app.js', 'style.css', 'README.md', 'users.ts', 'schema.sql', 'utils.py', 'login.spec.js'];
+const demoTimers = new Map();
+let demoClock = null;
+function demoNext(a) {
+  const r = Math.random();
+  if (a.state === 'waiting') { a.setStatus('thinking', '思考中'); return rnd(2000, 4000); }
+  if (r < .34) { a.setStatus('typing', pick(['編輯 ', '編輯 ', '新增 '] ) + pick(FILES)); return rnd(3000, 6000); }
+  if (r < .44) { a.setStatus('typing', pick(['執行 npm test', '執行 git commit', '執行 build'])); return rnd(2500, 4500); }
+  if (r < .64) { a.setStatus('reading', pick(['讀 ' + pick(FILES), '搜尋 "login"', '上網查資料', '找檔案'])); return rnd(2500, 5000); }
+  if (r < .76) { a.setStatus('thinking', '思考中'); return rnd(2000, 4000); }
+  if (r < .86) { a.setStatus('waiting', '等你回覆'); return rnd(6000, 10000); }
+  a.setStatus('idle', pick(['做完了！', '收工，等下一個任務', '這題搞定了'])); return rnd(9000, 16000);
+}
+function demoAdd(name) {
+  if (!DESKS.some(d => !d.agent)) return;
+  const id = 'demo-' + name;
+  const a = new Agent(id, name); agents.set(id, a); listDirty = true;
+  addLog(a, 'arriving', '進辦公室了');
+  demoTimers.set(id, performance.now() + rnd(300, 1500));
+}
+function demoTick() {
+  const now = performance.now();
+  for (const a of agents.values()) {
+    if (a.leaving) continue;
+    const due = demoTimers.get(a.id);
+    if (due && now >= due) demoTimers.set(a.id, now + demoNext(a));
+  }
+}
+let demoRot = 0;
+function startDemo() {
+  DEMO.slice(0, 4).forEach((n, i) => setTimeout(() => mode === 'demo' && demoAdd(n), i * 900));
+  demoClock = setInterval(() => {
+    demoTick();
+    if (++demoRot % 120 === 0) { // 約每 30 秒有人進出
+      const missing = DEMO.filter(n => !agents.has('demo-' + n));
+      if (missing.length && Math.random() < .7) demoAdd(pick(missing));
+      else { const idle = [...agents.values()].filter(a => a.state === 'idle'); if (idle.length && agents.size > 3) idle[0].leave(); }
+    }
+  }, 250);
+}
+
+// ───────── 即時模式：讀取本機伺服器的 /status ─────────
+let liveTimer = null;
+async function fetchStatus() {
+  const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 1500);
+  try {
+    const r = await fetch('status', { cache: 'no-store', signal: ctl.signal });
+    if (!r.ok) return null;
+    const j = await r.json();
+    return Array.isArray(j.sessions) ? j : null;
+  } catch { return null; } finally { clearTimeout(to); }
+}
+async function liveTick() {
+  const j = await fetchStatus();
+  if (mode !== 'live') return;
+  if (!j) { setHint('連不到本機伺服器。請在 ai-office 資料夾執行 <code>node server.js</code>，再打開 <code>http://localhost:4545</code>'); return; }
+  const seen = new Set();
+  for (const s of j.sessions) {
+    seen.add(s.id);
+    let a = agents.get(s.id);
+    if (!a) {
+      if (!DESKS.some(d => !d.agent)) continue;
+      a = new Agent(s.id, s.name || 'Claude'); agents.set(s.id, a); listDirty = true;
+      addLog(a, 'arriving', '進辦公室了');
+    }
+    if (a.name !== s.name && s.name) { a.name = s.name; listDirty = true; }
+    a.setStatus(s.state, s.detail || '');
+  }
+  for (const a of agents.values()) if (!seen.has(a.id) && !a.leaving) a.leave();
+  setHint(j.sessions.length ? '' : '目前沒有 Claude Code 在工作。打開終端機執行 <code>claude</code>，它就會進來上班。');
+}
+
+// ───────── 模式切換 ─────────
+let mode = null;
+const bDemo = document.getElementById('bDemo'), bLive = document.getElementById('bLive'), sub = document.getElementById('sub'), hintEl = document.getElementById('hint');
+function setHint(h) { hintEl.innerHTML = h; }
+function clearOffice() {
+  agents.clear(); demoTimers.clear();
+  for (const d of DESKS) d.agent = null;
+  for (const s of SPOTS) s.taken = null;
+  logEl.innerHTML = ''; listDirty = true;
+}
+function setMode(m) {
+  if (m === mode) return;
+  mode = m; clearInterval(demoClock); clearInterval(liveTimer); clearOffice(); setHint('');
+  bDemo.classList.toggle('on', m === 'demo'); bLive.classList.toggle('on', m === 'live');
+  if (m === 'demo') { sub.textContent = '示範模式：假資料'; startDemo(); }
+  else { sub.textContent = '即時模式：你電腦上的 Claude Code'; liveTick(); liveTimer = setInterval(liveTick, 1000); }
+}
+bDemo.onclick = () => setMode('demo');
+bLive.onclick = () => setMode('live');
+
+(async () => {
+  const forced = new URLSearchParams(location.search).get('mode');
+  if (forced === 'demo' || forced === 'live') setMode(forced);
+  else setMode(location.protocol.startsWith('http') && await fetchStatus() ? 'live' : 'demo');
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
