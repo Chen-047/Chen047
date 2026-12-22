@@ -392,3 +392,8 @@ dialog.wide { width: min(820px, 98vw); }
 .tour-skip { background: none; border: none; color: var(--muted); }
 .tour-skip:hover { background: none; color: var(--text); }
 @media (prefers-reduced-motion: reduce) { .tour-hole, .tour-card, button, nav a, .tile, .hero { transition: none; } }
+
+/* 登入：保持登入 */
+.login-card .check-line { align-items: flex-start; margin: 4px 0 12px; }
+.login-card .check-line input { width: 18px; height: 18px; margin: 2px 0 0; flex: none; }
+.login-card .check-line small { display: block; margin-top: 2px; font-size: 13px; }

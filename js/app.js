@@ -113,8 +113,9 @@ function viewLogin() {
     <h1>登入人生紀錄</h1>
     ${notice ? `<p class="notice">${esc(notice)}</p>` : ''}
     <form data-form="login">
-      <label class="field"><span>Email</span><input type="email" name="email" autocomplete="username" required></label>
+      <label class="field"><span>Email</span><input type="email" name="email" autocomplete="username" value="${esc(auth.lastEmail)}" required></label>
       <label class="field"><span>密碼</span><input type="password" name="password" autocomplete="current-password" required></label>
+      <label class="check-line"><input type="checkbox" name="remember" checked><span>保持登入<small class="muted">下次打開不用再輸入；共用電腦請取消勾選</small></span></label>
       <p class="error" data-msg></p>
       <button class="primary" type="submit">登入</button>
       <button type="button" class="linkish" data-action="forgot">忘記密碼？</button>
@@ -622,7 +623,7 @@ document.addEventListener('submit', async (e) => {
   btn.disabled = true;
   try {
     if (form.dataset.form === 'login') {
-      await auth.signIn(form.elements.email.value.trim(), form.elements.password.value);
+      await auth.signIn(form.elements.email.value.trim(), form.elements.password.value, form.elements.remember.checked);
       await auth.loadSettings();
       if (location.hash === '#/login') location.hash = '#/'; else render();
     } else if (form.dataset.form === 'password') {

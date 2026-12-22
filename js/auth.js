@@ -1,16 +1,32 @@
 // 登入：Supabase Auth（Email + 密碼），直接呼叫 REST API，不需 SDK
-// - 登入資訊存在此瀏覽器（localStorage），快到期時自動用 refresh token 續期
+// - 勾「保持登入」：登入資訊存在此瀏覽器（localStorage），下次打開不用再輸入
+//   不勾：只存在這個分頁（sessionStorage），關掉分頁就登出
+// - 快到期時自動用 refresh token 續期；多個分頁共用同一份登入，不會互相踢掉
 // - 資料權限由資料庫 RLS 控制：只能讀寫自己帳號的資料
 import { CONFIG } from './config.js';
 
 const KEY = 'pmp001:session';
+const EMAIL_KEY = 'pmp001:last-email';
 const enabled = CONFIG.backend === 'supabase';
 const base = enabled ? `${CONFIG.supabase.url.replace(/\/$/, '')}/auth/v1` : '';
 const rest = enabled ? `${CONFIG.supabase.url.replace(/\/$/, '')}/rest/v1` : '';
 
-let session = null;
-try { session = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { session = null; }
+function readStored() {
+  for (const [st, keep] of [[localStorage, true], [sessionStorage, false]]) {
+    try { const v = JSON.parse(st.getItem(KEY) || 'null'); if (v) return [v, keep]; } catch { /* 壞掉的資料當作沒有 */ }
+  }
+  return [null, true];
+}
+let [session, persist] = readStored();
 let refreshing = null;
+
+// 別的分頁續期或登出時，跟著換成同一份登入資訊
+// （refresh token 只能用一次，拿舊的去續期會被伺服器判定為重複使用而登出）
+addEventListener('storage', (e) => {
+  if (e.key !== KEY || e.storageArea !== localStorage) return;
+  try { session = JSON.parse(e.newValue || 'null'); } catch { session = null; }
+  persist = true;
+});
 
 const MESSAGES = {
   invalid_credentials: '帳號或密碼錯誤',
@@ -44,11 +60,21 @@ async function call(path, { method = 'POST', body, token } = {}) {
 function save(s) {
   if (s && !s.expires_at && s.expires_in) s.expires_at = Math.floor(Date.now() / 1000) + s.expires_in;
   session = s ? { access_token: s.access_token, refresh_token: s.refresh_token, expires_at: s.expires_at, user: { id: s.user?.id, email: s.user?.email } } : null;
-  if (session) localStorage.setItem(KEY, JSON.stringify(session));
-  else localStorage.removeItem(KEY);
+  store();
+}
+function store() {
+  const [keep, drop] = persist ? [localStorage, sessionStorage] : [sessionStorage, localStorage];
+  drop.removeItem(KEY);
+  if (session) keep.setItem(KEY, JSON.stringify(session));
+  else keep.removeItem(KEY);
 }
 
 async function refresh() {
+  // 另一個分頁可能剛續期過：先看存的是不是比較新，是的話直接用
+  const [stored] = readStored();
+  if (stored?.refresh_token && stored.refresh_token !== session?.refresh_token && stored.expires_at - 60 > Date.now() / 1000) {
+    session = stored; return;
+  }
   if (!session?.refresh_token) { save(null); return; }
   refreshing ||= call('token?grant_type=refresh_token', { body: { refresh_token: session.refresh_token } })
     .then(save)
@@ -103,8 +129,12 @@ export const auth = {
     this.loginRequired = value;
   },
 
-  async signIn(email, password) {
-    save(await call('token?grant_type=password', { body: { email, password } }));
+  get lastEmail() { return localStorage.getItem(EMAIL_KEY) || ''; },
+  async signIn(email, password, remember = true) {
+    const s = await call('token?grant_type=password', { body: { email, password } });
+    persist = remember;
+    save(s);
+    if (remember) localStorage.setItem(EMAIL_KEY, email); else localStorage.removeItem(EMAIL_KEY);
   },
   async signOut() {
     const token = session?.access_token;
@@ -124,7 +154,7 @@ export const auth = {
     if (!token) return;
     const u = await call('user', { method: 'GET', token });
     session.user = { id: u.id, email: u.email };
-    localStorage.setItem(KEY, JSON.stringify(session));
+    store();
   },
   async changePassword(password) {
     await call('user', { method: 'PUT', body: { password }, token: await this.getToken() });
