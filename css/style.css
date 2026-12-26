@@ -397,3 +397,24 @@ dialog.wide { width: min(820px, 98vw); }
 .login-card .check-line { align-items: flex-start; margin: 4px 0 12px; }
 .login-card .check-line input { width: 18px; height: 18px; margin: 2px 0 0; flex: none; }
 .login-card .check-line small { display: block; margin-top: 2px; font-size: 13px; }
+
+/* 預算進度 */
+.budget { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.budget svg { width: 16px; height: 16px; color: var(--muted); }
+.budget-amt svg { vertical-align: -3px; margin-right: 4px; }
+.budget .bar { width: 64px; }
+.budget .bar.budget-bar { width: 120px; }
+.budget-left { font-size: 13px; color: var(--muted); }
+.budget.over .bar > i { background: var(--danger); }
+.budget.over .budget-left { color: var(--danger); font-weight: 500; }
+.budget .muted { font-size: 13px; }
+
+/* 加入行事曆 */
+.cal-list { list-style: none; margin: 12px 0; padding: 0; }
+.cal-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line, var(--raised)); }
+.cal-list li:first-child { border-top: none; }
+.cal-main { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.cal-title { font-weight: 500; }
+.cal-main small { flex-basis: 100%; }
+.cal-link { white-space: nowrap; font-size: 14px; display: inline-flex; align-items: center; gap: 4px; }
+.cal-link svg { width: 16px; height: 16px; }
