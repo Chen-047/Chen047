@@ -44,8 +44,16 @@ const STEPS = [
     text: '「附近美食」搜尋場地或住房附近的店，喜歡就記下來；填了每人預算會列入匯出。',
   },
   {
+    route: 'detail', target: '[data-tour="budget"]', title: '預算',
+    text: '在活動的「編輯」填門票、每人預算和同行朋友人數，這裡會把住房、交通、小活動、餐費和門票加起來，顯示每人大約花多少；住房和開車由大家平分，超出預算時進度條會變紅。行前規劃也看得到。',
+  },
+  {
+    route: 'detail', target: '[data-action="add-calendar"]', title: '加入行事曆',
+    text: '把活動、售票日、免費取消期限、開放訂票、交通和小活動加進行事曆：每一項可以按「Google 日曆」，或按「下載全部」一次匯入 iPhone 行事曆、Outlook，期限的前一天早上 9 點會提醒。',
+  },
+  {
     route: 'detail', target: '[data-action="export-trip"]', title: '匯出行程、分攤費用',
-    text: '輸入同行人數，住房、交通、小活動、餐費會自動算出每人要付多少，可存成圖片傳給朋友或印成 PDF。',
+    text: '會帶入活動裡填的同行人數和門票，住房、交通、小活動、餐費自動算出每人要付多少，可存成圖片傳給朋友或印成 PDF。',
   },
   {
     route: 'detail', target: '[data-section="attendances"]', title: '參加紀錄',

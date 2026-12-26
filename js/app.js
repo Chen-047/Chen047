@@ -283,7 +283,7 @@ function detailHtml(f, { records, lodgings, transports, foods, subs, checks = []
         <dt>地點</dt><dd>${esc([f.city, f.venue].filter(Boolean).join('・') || '—')} ${parkingLink([f.city, f.venue].filter(Boolean).join(''))} ${foodLink(f.id, [f.city, f.venue].filter(Boolean).join(' '))}</dd>
         ${weatherFor(f) ? `<dt>天氣</dt><dd class="wx-dd">${weatherHtml(f)}</dd>` : ''}
         <dt>售票日</dt><dd>${esc(f.ticket_sale_date || '—')}</dd>
-        <dt>預算</dt><dd>${budgetHtml(f, { lodgings, transports, subs, foods })}</dd>
+        <dt>預算</dt><dd data-tour="budget">${budgetHtml(f, { lodgings, transports, subs, foods })}</dd>
         <dt>連結</dt><dd>${f.official_url || f.ticket_url ? `${link(f.official_url, '官網')} ${link(f.ticket_url, '售票')}` : '—'}</dd>
         ${f.note ? `<dt>備註</dt><dd class="pre">${esc(f.note)}</dd>` : ''}
       </dl>
@@ -300,7 +300,7 @@ function detailHtml(f, { records, lodgings, transports, foods, subs, checks = []
 function viewTourDemo() {
   if (!tourActive()) { setTimeout(() => { location.hash = '#/festivals'; }); return ''; }
   const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
-  const f = { id: 'tour-demo', name: '範例：夏日音樂祭', category: 'music_fest', status: 'watching', planning: true, start_date: day(30), end_date: day(31), city: '台北市', venue: '臺北流行音樂中心', ticket_sale_date: day(7) };
+  const f = { id: 'tour-demo', name: '範例：夏日音樂祭', category: 'music_fest', status: 'watching', planning: true, start_date: day(30), end_date: day(31), city: '台北市', venue: '臺北流行音樂中心', ticket_sale_date: day(7), ticket_price: 2800, budget: 8000, friends: 1 };
   return detailHtml(f, {
     subs: [{ id: 'd1', festival_id: f.id, name: '見面會', kind: 'meet', start_at: `${day(30)}T19:30`, price: 300 }],
     lodgings: [{ id: 'd2', festival_id: f.id, name: '範例旅店', status: 'booked', check_in: day(30), check_out: day(31), price: 3200, address: '台北市南港區' }],
