@@ -198,16 +198,23 @@ let vehicle = null;
 let vehicleLoaded = false;
 export const myVehicle = () => vehicle;
 
-export async function loadFuelPrice() {
-  if (fuel && Date.now() - fuel.t < FUEL_TTL) return false;
-  if (!CONFIG.supabase?.url) return false;
-  try {
-    const j = await (await fetch(`${CONFIG.supabase.url}/functions/v1/fuel-price`)).json();
-    if (!j.ok) return false;
-    fuel = { prices: j.prices, effective: j.effective, t: Date.now() };
-    localStorage.setItem(FUEL_KEY, JSON.stringify(fuel));
-    return true;
-  } catch { return false; }
+// 同一時間只查一次；最多等 8 秒，查不到就沿用上次的牌價，30 分鐘後再試
+let fuelLoading = null;
+let fuelMissAt = 0;
+export function loadFuelPrice() {
+  if (fuel && Date.now() - fuel.t < FUEL_TTL) return Promise.resolve(false);
+  if (!CONFIG.supabase?.url || Date.now() - fuelMissAt < 30 * 60000) return Promise.resolve(false);
+  fuelLoading ||= (async () => {
+    try {
+      const res = await fetch(`${CONFIG.supabase.url}/functions/v1/fuel-price`, { signal: AbortSignal.timeout?.(8000) });
+      const j = await res.json();
+      if (!j.ok) { fuelMissAt = Date.now(); return false; }
+      fuel = { prices: j.prices, effective: j.effective, t: Date.now() };
+      localStorage.setItem(FUEL_KEY, JSON.stringify(fuel));
+      return true;
+    } catch { fuelMissAt = Date.now(); return false; } finally { fuelLoading = null; }
+  })();
+  return fuelLoading;
 }
 // 重新讀「我的車」（設定頁儲存後也會呼叫）；有變動回傳 true
 export async function loadVehicle() {
