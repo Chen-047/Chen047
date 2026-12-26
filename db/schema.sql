@@ -25,6 +25,9 @@ create table festivals (
   official_url     text,        -- [P2] 爬蟲來源
   ticket_url       text,        -- [P2] 爬蟲來源
   reminder_note    text,        -- [P2] 推播提醒備註
+  budget           numeric,     -- 每人預算（db/015_budget.sql）
+  friends          integer,     -- 同行朋友人數，不含自己（db/015_budget.sql）
+  ticket_price     numeric,     -- 門票每人（db/015_budget.sql）
   note             text,
   created_at       timestamptz not null default now(),
   updated_at       timestamptz not null default now()

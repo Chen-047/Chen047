@@ -1,7 +1,8 @@
 // 匯出行程：彙整一場活動的住房、交通與費用分攤，輸出成圖片或 PDF
 import { store } from './store.js';
 import { TABLES, optionLabel, typeLabel, parkingText } from './schema.js';
-import { costParts, costText, prefetchFares } from './fares.js';
+import { costText, prefetchFares } from './fares.js';
+import { costItems, calcShares } from './budget.js';
 
 const $dialog = document.getElementById('export-dialog');
 const $print = document.getElementById('print-area');
@@ -12,9 +13,6 @@ const money = (n) => `NT$ ${Math.round(n).toLocaleString('zh-TW')}`;
 const fmtDT = (d) => (d ? d.replace('T', ' ').slice(0, 16).replace(/ 00:00$/, '') : ''); // 00:00 代表沒填時間
 const APP_VERSION = document.querySelector('meta[name=app-version]')?.content || 'dev';
 const today = () => new Date().toISOString().slice(0, 10);
-
-// 交通方式預設：自己開車、其他 → 大家平分；買票的 → 每人各付
-const SHARED_MODES = ['car', 'other'];
 
 export async function openExport(festivalId) {
   const [f, lodgingsAll, transportsAll, foodsAll, subsAll] = await Promise.all([
@@ -30,33 +28,18 @@ export async function openExport(festivalId) {
     .sort((a, b) => (a.depart_at || '9999').localeCompare(b.depart_at || '9999'));
   await prefetchFares(transports, f?.city); // 台鐵／捷運票價、開車國道里程（查過的會直接用快取）
 
-  // 費用項目：每筆可切換「平分」或「每人各付」
-  const items = [
-    ...lodgings.map((r) => ({ label: `住房・${r.name}`, price: Number(r.price) || 0, split: true })),
-    // 開車拆成油錢、停車費、ETC 各一筆
-    ...transports.flatMap((r) => {
-      const base = `交通・${opt('transports', 'direction', r.direction)} ${typeLabel('transports', 'mode', r)}`;
-      const parts = costParts(r);
-      return (parts.length ? parts : [{ label: '', price: 0 }]).map((p) => {
-        const k = p.est ? `${p.label}試算` : p.label;
-        return { label: k ? `${base}・${k}` : base, price: p.price, split: SHARED_MODES.includes(r.mode) };
-      });
-    }),
-    // 小活動：填的是每人費用，預設每人各付
-    ...subs.filter((r) => Number(r.price) > 0).map((r) => ({ label: `小活動・${r.name}`, price: Number(r.price), split: false })),
-    // 餐費：填的是每人預算，預設每人各付
-    ...foods.map((r) => ({ label: `餐費・${r.name}`, price: Number(r.budget), split: false })),
-  ];
-  const state = { friends: 0, ticket: 0, items };
+  // 費用項目：每筆可切換「平分」或「每人各付」；人數、門票預設用活動裡填的
+  const items = costItems({ lodgings, transports, subs, foods });
+  const state = { friends: Math.min(50, Math.max(0, Math.floor(Number(f.friends) || 0))), ticket: Math.max(0, Number(f.ticket_price) || 0), items };
 
   $dialog.innerHTML = `
     <div class="export-wrap">
       <h2>匯出行程：${esc(f.name)}</h2>
       <div class="export-controls">
         <label class="field"><span>同行朋友人數（不含自己）</span>
-          <input type="number" min="0" max="50" step="1" value="0" data-x="friends"></label>
+          <input type="number" min="0" max="50" step="1" value="${state.friends}" data-x="friends"></label>
         <label class="field"><span>門票或其他每人費用（選填）</span>
-          <input type="number" min="0" step="1" placeholder="例如 3200" data-x="ticket"></label>
+          <input type="number" min="0" step="1" placeholder="例如 3200" value="${state.ticket || ''}" data-x="ticket"></label>
         ${items.length ? `<div class="field"><span>每筆費用怎麼算</span>
           ${items.map((it, i) => `<div class="split-row">
             <span>${esc(it.label)}　${it.price ? money(it.price) : '<span class="muted">未填費用</span>'}</span>
@@ -93,22 +76,6 @@ export async function openExport(festivalId) {
     if (x === 'pdf') printPdf($preview.firstElementChild);
   };
   $dialog.showModal();
-}
-
-// 費用試算：平分 → 金額 ÷ 人數；每人各付 → 金額就是每人的
-export function calcShares(state) {
-  const people = state.friends + 1;
-  const rows = state.items.filter((it) => it.price > 0).map((it) => ({
-    ...it,
-    perPerson: it.split ? it.price / people : it.price,
-    total: it.split ? it.price : it.price * people,
-  }));
-  if (state.ticket > 0) rows.push({ label: '門票／其他', price: state.ticket, split: false, perPerson: state.ticket, total: state.ticket * people });
-  return {
-    people, rows,
-    perPerson: rows.reduce((s, r) => s + r.perPerson, 0),
-    total: rows.reduce((s, r) => s + r.total, 0),
-  };
 }
 
 function card(f, lodgings, transports, state, subs) {

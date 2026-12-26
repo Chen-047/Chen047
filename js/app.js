@@ -11,6 +11,8 @@ import { initTheme } from './theme.js';
 import { icon } from './icons.js';
 import { suggestions, byOrder, progress } from './checklist.js';
 import { prefetchWeather, weatherFor } from './weather.js';
+import { budgetStatus } from './budget.js';
+import { calendarEvents, gcalUrl, icsFile } from './calendar.js';
 import { auth } from './auth.js';
 
 const $app = document.getElementById('app');
@@ -53,6 +55,25 @@ const checkProgress = (items) => {
   return total ? `<span class="check-progress" title="行前清單完成 ${done} 項，共 ${total} 項">${icon('list-checks')}<span>清單 ${done}／${total}</span><span class="bar" aria-hidden="true"><i style="width:${Math.round((done / total) * 100)}%"></i></span></span>` : '';
 };
 const planMark = (f) => (f.planning ? '<span class="plan-mark">規劃中</span>' : '');
+// 預算進度：每人估算花費／每人預算＋進度條；超出預算時變色
+const nt = (n) => `NT$${Math.round(n).toLocaleString('zh-TW')}`;
+function budgetHtml(f, data, { compact = false } = {}) {
+  const b = budgetStatus(f, data);
+  const setBtn = (text) => `<button type="button" class="link-btn" data-edit="festivals" data-id="${esc(f.id)}">${text}</button>`;
+  const who = b.people > 1 ? `<span class="muted">住房、開車由 ${b.people} 人平分</span>` : '';
+  const miss = b.missing ? `<span class="muted">還有 ${b.missing} 筆住房／交通沒填費用</span>` : '';
+  if (!b.budget) {
+    if (compact) return '';
+    return `<span class="budget">${b.spent ? `<span>目前估算每人約 <b>${nt(b.spent)}</b></span>` : '<span class="muted">還沒有費用</span>'}${setBtn('設定預算')}${who}${miss}</span>`;
+  }
+  const left = b.budget - b.spent;
+  const pct = Math.min(100, Math.round(b.ratio * 100));
+  return `<span class="budget${b.over ? ' over' : ''}" title="每人估算 ${nt(b.spent)}，預算 ${nt(b.budget)}">
+    <span class="budget-amt">${icon('wallet')}每人約 <b>${nt(b.spent)}</b>／預算 ${nt(b.budget)}</span>
+    <span class="bar${compact ? '' : ' budget-bar'}" aria-hidden="true"><i style="width:${pct}%"></i></span>
+    <span class="budget-left">${b.over ? `超出 ${nt(-left)}` : `還剩 ${nt(left)}`}</span>
+    ${compact ? '' : who + miss}</span>`;
+}
 
 function festivalRange(f) {
   if (!f.start_date) return '日期未定';
@@ -251,6 +272,7 @@ function detailHtml(f, { records, lodgings, transports, foods, subs, checks = []
         <p class="tile-meta"><span class="pill s-${esc(f.status)}">${esc(opt('festivals', 'status', f.status))}</span>${planMark(f)}</p></div>
       <span class="head-actions"><button data-action="toggle-planning" data-id="${esc(f.id)}" data-on="${f.planning ? '1' : ''}" class="${f.planning ? 'plan-on' : ''}">${icon('pin')}${f.planning ? '取消規劃' : '標記待規劃'}</button>
       <button class="primary" data-action="export-trip" data-id="${esc(f.id)}">${icon('share')}匯出行程</button>
+      <button data-action="add-calendar" data-id="${esc(f.id)}">${icon('calendar')}加入行事曆</button>
       <button data-edit="festivals" data-id="${esc(f.id)}">編輯</button>
       <button class="danger" data-del="festivals" data-id="${esc(f.id)}">刪除</button></span>
     </div>
@@ -261,6 +283,7 @@ function detailHtml(f, { records, lodgings, transports, foods, subs, checks = []
         <dt>地點</dt><dd>${esc([f.city, f.venue].filter(Boolean).join('・') || '—')} ${parkingLink([f.city, f.venue].filter(Boolean).join(''))} ${foodLink(f.id, [f.city, f.venue].filter(Boolean).join(' '))}</dd>
         ${weatherFor(f) ? `<dt>天氣</dt><dd class="wx-dd">${weatherHtml(f)}</dd>` : ''}
         <dt>售票日</dt><dd>${esc(f.ticket_sale_date || '—')}</dd>
+        <dt>預算</dt><dd>${budgetHtml(f, { lodgings, transports, subs, foods })}</dd>
         <dt>連結</dt><dd>${f.official_url || f.ticket_url ? `${link(f.official_url, '官網')} ${link(f.ticket_url, '售票')}` : '—'}</dd>
         ${f.note ? `<dt>備註</dt><dd class="pre">${esc(f.note)}</dd>` : ''}
       </dl>
@@ -376,8 +399,12 @@ async function viewRecords() {
 
 // ---------- 頁面：行前規劃 ----------
 async function viewPlans() {
-  const [festivals, lodgings, transports, checks] = await Promise.all(['festivals', 'lodgings', 'transports', 'checklist_items'].map((t) => store.list(t)));
+  const [festivals, lodgings, transports, checks, subs, foods] = await Promise.all(['festivals', 'lodgings', 'transports', 'checklist_items', 'sub_events', 'foods'].map((t) => store.list(t)));
   const active = festivals.filter((f) => f.planning).sort(byDate('start_date'));
+  // 預算要用到台鐵／捷運票價、開車油錢的試算：背景查好再重畫
+  const here = location.hash;
+  const ids = new Set(active.map((f) => f.id));
+  prefetchFares(transports.filter((r) => ids.has(r.festival_id))).then((changed) => { if (changed && location.hash === here) render(); });
   const done = (rows) => rows.some((r) => ['booked', 'paid'].includes(r.status));
   if (!active.length) return '<h1>行前規劃</h1><p class="muted">還沒有標記待規劃的活動。到活動頁面按「標記待規劃」，就會出現在這裡。</p>';
   const st = (rows, part) => (done(rows) ? `<span class="st done">${icon('circle-check')}已訂</span>`
@@ -390,7 +417,7 @@ async function viewPlans() {
         ${stub(f.start_date)}
         <div class="plan-body">
           <div class="head"><h2><a href="#/festivals/${esc(f.id)}">${esc(f.name)}</a></h2><span class="muted">${esc(festivalRange(f))}</span></div>
-          <p class="plan-status"><span>住房 ${st(L, '候選中')}<span class="muted">${L.length} 筆</span></span><span>交通 ${st(T, '規劃中')}<span class="muted">${T.length} 筆</span></span>${checkProgress(checks.filter((c) => c.festival_id === f.id))}</p>
+          <p class="plan-status"><span>住房 ${st(L, '候選中')}<span class="muted">${L.length} 筆</span></span><span>交通 ${st(T, '規劃中')}<span class="muted">${T.length} 筆</span></span>${checkProgress(checks.filter((c) => c.festival_id === f.id))}${budgetHtml(f, { lodgings: L, transports: T, subs: subs.filter((r) => r.festival_id === f.id), foods: foods.filter((r) => r.festival_id === f.id) }, { compact: true })}</p>
           <p class="btn-row">
             <button class="small" data-new="lodgings" data-festival="${esc(f.id)}">${icon('plus')}住房</button>
             <button class="small" data-new="transports" data-festival="${esc(f.id)}">${icon('plus')}交通</button>
@@ -542,6 +569,33 @@ async function openSuggestions(fid) {
   };
 }
 
+// 加入行事曆：每個日期一個 Google 日曆連結，或一次下載 .ics
+async function openCalendar(fid) {
+  const f = await store.get('festivals', fid);
+  if (!f) return;
+  const [lodgings, transports, subs] = await Promise.all(['lodgings', 'transports', 'sub_events'].map((t) => store.list(t)));
+  const mine = (rows) => rows.filter((r) => r.festival_id === fid);
+  const evs = calendarEvents(f, { lodgings: mine(lodgings), transports: mine(transports), subs: mine(subs) });
+  const when = (e) => (e.start ? fmtDate(e.start) : e.endDate && e.endDate !== e.date ? `${e.date} ～ ${e.endDate}` : e.date);
+  $dialog.innerHTML = `<form method="dialog">
+    <h2>加入行事曆</h2>
+    ${evs.length ? `<p class="muted">按「Google 日曆」會開新分頁，確認後按儲存。iPhone 或 Outlook 可以按「下載全部」，一次匯入，期限類的會在前一天早上 9 點提醒。</p>
+    <ul class="cal-list">${evs.map((e) => `<li><span class="cal-main"><span class="pill">${esc(e.kind)}</span><span class="cal-title">${esc(e.title)}</span><small class="muted">${esc(when(e))}</small></span>
+      <a class="cal-link" href="${esc(gcalUrl(e))}" target="_blank" rel="noopener">${icon('external')}Google 日曆</a></li>`).join('')}</ul>`
+    : '<p class="muted">這個活動沒有今天以後的日期。先填開始日、售票日，或住房的免費取消期限，再來加入。</p>'}
+    <div class="actions-bar"><span class="spacer"></span><button value="cancel" formnovalidate>關閉</button>${evs.length ? `<button type="button" class="primary" data-x="ics">${icon('download')}下載全部（${evs.length} 個）</button>` : ''}</div>
+  </form>`;
+  const ics = $dialog.querySelector('[data-x=ics]');
+  if (ics) ics.onclick = () => {
+    const blob = new Blob([icsFile(evs)], { type: 'text/calendar;charset=utf-8' });
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `${f.name}.ics` });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  };
+  $dialog.onclose = null;
+  $dialog.showModal();
+}
+
 // ---------- 事件委派 ----------
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('button');
@@ -606,6 +660,8 @@ document.addEventListener('click', async (e) => {
     openLodgingSearch(b.dataset.id, (preset) => openForm('lodgings', null, preset));
   } else if (b.dataset.action === 'export-trip') {
     openExport(b.dataset.id);
+  } else if (b.dataset.action === 'add-calendar') {
+    openCalendar(b.dataset.id);
   } else if (b.dataset.action === 'export') {
     const blob = new Blob([JSON.stringify(await store.exportAll(), null, 2)], { type: 'application/json' });
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `music-fest-backup-${today()}.json` });
