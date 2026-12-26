@@ -431,7 +431,14 @@ async function viewPlans() {
 
 // ---------- 頁面：設定（備份） ----------
 async function viewSettings() {
-  await Promise.all([loadVehicle(), loadFuelPrice()]);
+  await loadVehicle();
+  // 油價不擋畫面：先用上次存的牌價顯示，背景向中油更新，有新價格再重畫
+  const here = location.hash;
+  loadFuelPrice().then((changed) => {
+    if (location.hash !== here) return;
+    if (changed) render();
+    else if (!fuelPriceInfo()) { const el = document.querySelector('[data-fuel-price]'); if (el) el.textContent = '暫時讀不到中油牌價，油錢試算會等查到後再算。'; }
+  });
   const car = myVehicle();
   const fp = fuelPriceInfo();
   return `<h1>設定與備份</h1>
@@ -440,7 +447,7 @@ async function viewSettings() {
       ${car && Number(car.fuel_economy) > 0
         ? `<p><b>${esc(car.name)}</b>・平均油耗 <b>${esc(car.fuel_economy)}</b> 公里／公升・${esc(FUEL_LABEL[car.fuel_type] || car.fuel_type)}</p>`
         : '<p class="muted">還沒設定。填好油耗後，開車的交通沒填油錢時會自動試算：總里程 ÷ 油耗 × 中油最新牌價。</p>'}
-      ${fp ? `<p class="muted">目前中油牌價（${esc(fp.effective)} 起）：${Object.entries(fp.prices).map(([k, v]) => `${esc(FUEL_LABEL[k] || k)} ${esc(v)}`).join('・')} 元／公升</p>` : ''}
+      <p class="muted" data-fuel-price>${fp ? `目前中油牌價（${esc(fp.effective)} 起）：${Object.entries(fp.prices).map(([k, v]) => `${esc(FUEL_LABEL[k] || k)} ${esc(v)}`).join('・')} 元／公升` : '中油牌價讀取中…'}</p>
       <button ${car ? `data-edit="vehicles" data-id="${esc(car.id)}"` : 'data-new="vehicles"'}>${car ? '編輯' : `${icon('plus')}設定我的車`}</button>
     </section>
     ${auth.enabled ? `<section class="card ${auth.loginRequired ? '' : 'warn'}">
