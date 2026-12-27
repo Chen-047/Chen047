@@ -2,6 +2,7 @@
 // - 完整網址：/maps/place/店名/@…、/maps/search/店名、?q=店名,地址
 // - 分享短網址（maps.app.goo.gl）：瀏覽器讀不到轉址，交給 Edge Function「maps-resolve」還原成完整網址
 // - 手機分享時常會連店名、地址一起貼上（網址前面的文字），有的話優先用
+// - 店家連結通常只有店名和座標：用座標向 OpenStreetMap（Nominatim）反查地址，可能是附近門牌
 import { CONFIG } from './config.js';
 
 const URL_RE = /https?:\/\/[^\s<>"']+/i;
@@ -39,6 +40,38 @@ export function parseMapsUrl(raw) {
   return out;
 }
 
+// 網址裡的座標：!3d緯度!4d經度 是店家位置（優先），@緯度,經度 是地圖畫面中心
+export function coordsFromUrl(raw) {
+  const s = String(raw || '');
+  const pin = s.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/);
+  const at = s.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
+  let q = '';
+  try { q = new URL(s).searchParams.get('q') || ''; } catch { /* 不是網址 */ }
+  const m = pin || at || q.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
+  if (!m) return null;
+  const lat = Number(m[1]); const lng = Number(m[2]);
+  return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null;
+}
+
+// Nominatim 回傳的地址欄位 → 台灣習慣的寫法（郵遞區號＋縣市＋區＋路＋號）
+export function formatTwAddress(a = {}) {
+  const city = a.city || a.county || a.state || '';
+  const district = a.city_district || a.suburb || a.town || a.district || '';
+  const road = a.road || a.pedestrian || '';
+  if (!city || !road) return '';
+  const no = a.house_number ? `${a.house_number}${/號$/.test(a.house_number) ? '' : '號'}` : '';
+  return `${a.postcode || ''}${city}${district && !city.includes(district) ? district : ''}${road}${no}`;
+}
+
+async function reverseAddress({ lat, lng }) {
+  try {
+    const u = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&accept-language=zh-TW&lat=${lat}&lon=${lng}`;
+    const r = await fetch(u, { signal: AbortSignal.timeout?.(8000) });
+    if (!r.ok) return '';
+    return formatTwAddress((await r.json()).address);
+  } catch { return ''; }
+}
+
 // 分享文字：網址前面的店名／地址（一行一個，或用「·」分開）
 function parseShareText(text, url) {
   const before = text.slice(0, text.indexOf(url)).split(/\n|·|｜|\|/).map(clean).filter(Boolean);
@@ -74,7 +107,12 @@ export async function readMapsLink(text) {
   }
   const fromUrl = parseMapsUrl(full);
   const name = fromText.name || fromUrl.name || '';
-  const address = fromText.address || fromUrl.address || '';
+  let address = fromText.address || fromUrl.address || '';
+  let approx = false;
+  if (!address) {
+    const c = coordsFromUrl(full);
+    if (c) { address = await reverseAddress(c); approx = !!address; }
+  }
   if (!name && !address) throw new Error('這個連結裡沒有店名，請手動填寫');
-  return { name, address, url: full };
+  return { name, address, approx, url: full };
 }
