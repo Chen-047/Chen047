@@ -13,6 +13,7 @@ import { suggestions, byOrder, progress } from './checklist.js';
 import { prefetchWeather, weatherFor } from './weather.js';
 import { budgetStatus } from './budget.js';
 import { calendarEvents, gcalUrl, icsFile } from './calendar.js';
+import { planCopy, bumpName, nextYearSameWeekday, COPY_PARTS, tidyPatch, recapList, dismissRecap, endedOn } from './lifecycle.js';
 import { auth } from './auth.js';
 
 const $app = document.getElementById('app');
@@ -102,6 +103,7 @@ async function render() {
   const showLogin = auth.enabled && !auth.signedIn && (!auth.guest || location.hash === '#/login');
   document.body.classList.toggle('logged-out', showLogin);
   if (showLogin) { $app.innerHTML = viewLogin(); return; }
+  await tidyEnded();
   const hash = location.hash || '#/';
   document.querySelectorAll('nav a').forEach((a) => {
     const target = a.getAttribute('href');
@@ -146,8 +148,36 @@ function viewLogin() {
 }
 
 // ---------- 頁面：總覽 ----------
+// 結束的活動自動整理：確定參加 → 已參加、移出規劃中（每次開網站做一次）
+let tidied = false;
+async function tidyEnded() {
+  if (tidied) return;
+  tidied = true;
+  try {
+    for (const f of await store.list('festivals')) {
+      const patch = tidyPatch(f, today());
+      if (patch) await store.save('festivals', f.id, patch);
+    }
+  } catch { /* 整理失敗不影響畫面，下次開網站再試 */ }
+}
+
+// 總覽：最近結束的活動，提醒寫參加紀錄（關注中的先問有沒有去）
+function recapSection(list) {
+  if (!list.length) return '';
+  return `<section class="card recap">
+    <h2>活動結束了</h2>
+    <ul class="recap-list">${list.map((f) => `<li>
+      <div><a href="#/festivals/${esc(f.id)}"><b>${esc(f.name)}</b></a><small class="muted">${esc(endedOn(f))} 結束</small></div>
+      <span class="btn-row">${f.status === 'done'
+        ? `<button class="small" data-action="recap-write" data-id="${esc(f.id)}">${icon('star')}寫參加紀錄</button>`
+        : `<span class="muted">有去嗎？</span><button class="small" data-action="recap-went" data-id="${esc(f.id)}">有去</button><button class="small" data-action="recap-skip" data-id="${esc(f.id)}">沒去</button>`}
+        <button class="small linkish" data-action="recap-dismiss" data-id="${esc(f.id)}">不用了</button></span>
+    </li>`).join('')}</ul>
+  </section>`;
+}
+
 async function viewDashboard() {
-  const [festivals, lodgings, transports, checks] = await Promise.all(['festivals', 'lodgings', 'transports', 'checklist_items'].map((t) => store.list(t)));
+  const [festivals, lodgings, transports, checks, records] = await Promise.all(['festivals', 'lodgings', 'transports', 'checklist_items', 'attendances'].map((t) => store.list(t)));
   const fName = Object.fromEntries(festivals.map((f) => [f.id, f.name]));
   const upcoming = festivals.filter((f) => f.status !== 'skip' && (f.end_date || f.start_date || '9999') >= today()).sort(byDate('start_date'));
 
@@ -170,6 +200,7 @@ async function viewDashboard() {
   return `
     <h1>總覽</h1>
     ${next ? hero(next, checks.filter((c) => c.festival_id === next.id)) : ''}
+    ${recapSection(recapList(festivals, records, today()))}
     <section class="card">
       <h2>即將到來的關鍵日期</h2>
       ${keyDates.length ? `<ul class="timeline">${keyDates.slice(0, 10).map((k) => `
@@ -273,6 +304,7 @@ function detailHtml(f, { records, lodgings, transports, foods, subs, checks = []
       <span class="head-actions"><button data-action="toggle-planning" data-id="${esc(f.id)}" data-on="${f.planning ? '1' : ''}" class="${f.planning ? 'plan-on' : ''}">${icon('pin')}${f.planning ? '取消規劃' : '標記待規劃'}</button>
       <button class="primary" data-action="export-trip" data-id="${esc(f.id)}">${icon('share')}匯出行程</button>
       <button data-action="add-calendar" data-id="${esc(f.id)}">${icon('calendar')}加入行事曆</button>
+      <button data-action="copy-festival" data-id="${esc(f.id)}">${icon('copy')}複製活動</button>
       <button data-edit="festivals" data-id="${esc(f.id)}">編輯</button>
       <button class="danger" data-del="festivals" data-id="${esc(f.id)}">刪除</button></span>
     </div>
@@ -576,6 +608,47 @@ async function openSuggestions(fid) {
   };
 }
 
+// 複製活動：每年都去的活動，連住房、交通、小活動、美食、清單一起複製，日期往後移
+async function openCopy(fid) {
+  const f = await store.get('festivals', fid);
+  if (!f) return;
+  const all = await Promise.all(COPY_PARTS.map(([t]) => store.list(t)));
+  const data = Object.fromEntries(COPY_PARTS.map(([t], i) => [t, all[i].filter((r) => r.festival_id === fid)]));
+  const count = (t) => (t === 'lodgings' ? data[t].filter((r) => r.status !== 'cancelled') : data[t]).length;
+  const start0 = f.start_date ? nextYearSameWeekday(f.start_date) : '';
+  $dialog.innerHTML = `<form method="dialog" class="copy-form">
+    <h2>複製活動</h2>
+    <p class="muted">複製成下一次的「${esc(f.name)}」。日期會跟著開始日一起往後移，住房和交通改回「候選／規劃中」，清單全部取消勾選；參加紀錄不會複製。</p>
+    <label class="field"><span>名稱</span><input name="name" required value="${esc(bumpName(f.name, f.start_date, start0))}"></label>
+    <label class="field"><span>新的開始日</span><input type="date" name="start" value="${esc(start0)}" ${f.start_date ? 'required' : ''}>
+      <small class="muted">${f.start_date ? `預設是明年同一個星期幾；原本 ${esc(f.start_date)}` : '原本的活動沒有日期，可以先留空'}</small></label>
+    <div class="field"><span>一起複製</span>
+      ${COPY_PARTS.map(([t, label]) => `<label class="check-line"><input type="checkbox" name="part" value="${t}" ${count(t) ? 'checked' : 'disabled'}><span>${label}<small class="muted">${count(t)} 筆</small></span></label>`).join('')}
+    </div>
+    <p class="error" data-msg></p>
+    <div class="actions-bar"><span class="spacer"></span><button value="cancel" formnovalidate>取消</button><button value="ok" class="primary">${icon('copy')}複製</button></div>
+  </form>`;
+  const $form = $dialog.querySelector('form');
+  // 改日期時，名稱裡的年份跟著換（使用者自己改過名稱就不動）
+  let autoName = $form.elements.name.value;
+  $form.elements.start.onchange = () => {
+    if ($form.elements.name.value !== autoName) return;
+    autoName = $form.elements.name.value = bumpName(f.name, f.start_date, $form.elements.start.value);
+  };
+  $dialog.returnValue = '';
+  $dialog.onclose = async () => {
+    if ($dialog.returnValue !== 'ok') return;
+    const parts = [...$form.querySelectorAll('input[name=part]:checked')].map((c) => c.value);
+    const { festival, children } = planCopy(f, data, { start: $form.elements.start.value, name: $form.elements.name.value.trim(), parts });
+    try {
+      const saved = await store.save('festivals', null, festival);
+      for (const [t, rows] of Object.entries(children)) for (const v of rows) await store.save(t, null, { ...v, festival_id: saved.id });
+      location.hash = `#/festivals/${saved.id}`;
+    } catch (e) { alert(`複製失敗：${e.message}`); }
+  };
+  $dialog.showModal();
+}
+
 // 加入行事曆：每個日期一個 Google 日曆連結，或一次下載 .ics
 async function openCalendar(fid) {
   const f = await store.get('festivals', fid);
@@ -669,6 +742,17 @@ document.addEventListener('click', async (e) => {
     openExport(b.dataset.id);
   } else if (b.dataset.action === 'add-calendar') {
     openCalendar(b.dataset.id);
+  } else if (b.dataset.action === 'copy-festival') {
+    openCopy(b.dataset.id);
+  } else if (b.dataset.action === 'recap-write') {
+    const f = await store.get('festivals', b.dataset.id);
+    openForm('attendances', null, { festival_id: b.dataset.id, attended_date: f?.start_date || '' });
+  } else if (b.dataset.action === 'recap-went' || b.dataset.action === 'recap-skip') {
+    await store.save('festivals', b.dataset.id, { status: b.dataset.action === 'recap-went' ? 'done' : 'skip' });
+    render();
+  } else if (b.dataset.action === 'recap-dismiss') {
+    dismissRecap(b.dataset.id);
+    render();
   } else if (b.dataset.action === 'export') {
     const blob = new Blob([JSON.stringify(await store.exportAll(), null, 2)], { type: 'application/json' });
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `music-fest-backup-${today()}.json` });
