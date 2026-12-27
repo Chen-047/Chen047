@@ -607,12 +607,12 @@ async function openForm(table, id, preset = {}) {
     const $msg = $form.querySelector('[data-maps-msg]');
     const fill = async () => {
       if (!$in.value.trim()) return;
-      $msg.className = 'muted'; $msg.textContent = '讀取中…';
+      $msg.className = 'muted'; $msg.textContent = '讀取中…（查地址可能要幾秒）';
       try {
         const r = await readMapsLink($in.value);
         if (r.name) $form.elements[mapsFill.name].value = r.name;
         if (r.address) $form.elements.address.value = r.address;
-        $msg.className = 'ok'; $msg.textContent = `已填入${[r.name && mapsFill.label, r.address && '地址'].filter(Boolean).join('和')}，請確認一下。${r.address ? '' : '這個連結沒有地址，可以再補。'}`;
+        $msg.className = 'ok'; $msg.textContent = `已填入${[r.name && mapsFill.label, r.address && '地址'].filter(Boolean).join('和')}，請確認一下。${!r.address ? '這個連結沒有地址，可以再補。' : r.approx ? '地址是用地圖座標查的，可能是附近的門牌。' : ''}`;
       } catch (e) { $msg.className = 'error'; $msg.textContent = e.message; }
     };
     $in.onpaste = () => setTimeout(fill);
