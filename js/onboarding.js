@@ -52,12 +52,16 @@ const STEPS = [
     text: '把活動、售票日、免費取消期限、開放訂票、交通和小活動加進行事曆：每一項可以按「Google 日曆」，或按「下載全部」一次匯入 iPhone 行事曆、Outlook，期限的前一天早上 9 點會提醒。',
   },
   {
+    route: 'detail', target: '[data-action="copy-festival"]', title: '複製活動',
+    text: '每年都去的活動，按這裡複製成下一次：預設明年同一個星期幾，日期和名稱裡的年份會自動換，住房、交通、小活動、美食、清單可以勾選一起帶過來，改改細節就好。',
+  },
+  {
     route: 'detail', target: '[data-action="export-trip"]', title: '匯出行程、分攤費用',
     text: '會帶入活動裡填的同行人數和門票，住房、交通、小活動、餐費自動算出每人要付多少，可存成圖片傳給朋友或印成 PDF。',
   },
   {
     route: 'detail', target: '[data-section="attendances"]', title: '參加紀錄',
-    text: '參加完寫下評分、看了哪些演出和心得，「參加紀錄」頁會幫你整理成回憶。',
+    text: '活動結束後，「確定參加」會自動改成「已參加」並移出規劃中，總覽也會提醒你寫紀錄。寫下評分、看了哪些演出和心得，「參加紀錄」頁會幫你整理成回憶。',
   },
   {
     route: '#/settings', target: '[data-tour="car"]', title: '我的車',
