@@ -429,3 +429,41 @@ dialog.wide { width: min(820px, 98vw); }
 
 /* 複製活動 */
 .copy-form .check-line small { margin-left: 8px; }
+
+/* 我的清單範本 */
+.tpl-list li { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.tpl-list li > label { flex: 1; min-width: 0; }
+.tpl-form .check-add { margin-top: 8px; }
+.tpl-form p .linkish svg { width: 16px; height: 16px; vertical-align: -3px; margin-right: 4px; }
+
+/* 貼上 Google 地圖連結 */
+.maps-paste { padding: 12px; border-radius: 8px; background: var(--raised); }
+.maps-paste > span { display: inline-flex; align-items: center; gap: 4px; }
+.maps-paste > span svg { width: 16px; height: 16px; }
+.maps-paste .check-add { margin: 4px 0; }
+.maps-paste .ok { color: var(--ok); font-size: 13px; }
+.maps-paste .error { font-size: 13px; }
+
+/* 搜尋 */
+.search-btn.active, .search-btn[aria-current] { color: var(--text); background: var(--raised); }
+.search-box { position: relative; margin-bottom: 16px; }
+.search-box > svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: var(--muted); pointer-events: none; }
+.search-box input { padding-left: 40px; font-size: 16px; }
+.search-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.search-list li { border-top: 1px solid var(--line); }
+.search-list li:first-child { border-top: none; }
+.search-list a { display: flex; align-items: flex-start; gap: 12px; padding: 12px 4px; color: inherit; text-decoration: none; border-radius: 6px; }
+.search-list a:hover { background: var(--raised); }
+.search-list .pill { flex: none; margin-top: 2px; }
+.sr-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sr-snip { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+
+/* 分享連結：朋友看到的唯讀頁 */
+body.shared header nav, body.shared .help-btn, body.shared .search-btn { display: none; }
+.share-view .notice { display: flex; align-items: center; gap: 8px; }
+.share-view .notice svg { width: 16px; height: 16px; flex: none; }
+.share-view .export-preview { margin-top: 16px; }
+.share-form .actions-bar .danger { margin-right: auto; }
+.share-form .ok { color: var(--ok); }
+.share-view .export-preview .export-card { width: auto; max-width: 720px; margin: 0 auto; zoom: 1; }
+@media (max-width: 760px) { .share-view .export-preview .export-card { padding: 20px 16px; } }

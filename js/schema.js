@@ -130,7 +130,7 @@ export const TABLES = {
 
 // 刪除活動時一併刪除的子資料（對應 SQL 的 ON DELETE CASCADE）
 export const CASCADE = {
-  festivals: [['attendances', 'festival_id'], ['lodgings', 'festival_id'], ['transports', 'festival_id'], ['foods', 'festival_id'], ['sub_events', 'festival_id'], ['checklist_items', 'festival_id']],
+  festivals: [['attendances', 'festival_id'], ['lodgings', 'festival_id'], ['transports', 'festival_id'], ['foods', 'festival_id'], ['sub_events', 'festival_id'], ['checklist_items', 'festival_id'], ['shares', 'festival_id']],
 };
 
 // 開車的費用拆成：油錢（price）、停車費、ETC
