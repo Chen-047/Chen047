@@ -25,7 +25,7 @@ const STEPS = [
   },
   {
     route: 'detail', target: '[data-section="checklist"]', title: '行前清單',
-    text: '要準備的事和要帶的東西列在這裡，勾選就會記下。按「自動產生清單」（已經有項目時是「依活動補充」）會依這個活動的類型、天氣、售票日、住房、交通和小活動整理一份，每項都寫了原因，勾掉不要的再加入；總覽會顯示完成幾項。',
+    text: '要準備的事和要帶的東西列在這裡，勾選就會記下。按「自動產生清單」（已經有項目時是「依活動補充」）會依這個活動的類型、天氣、售票日、住房、交通和小活動整理一份，每項都寫了原因；常帶的東西存進「我的範本」，每個活動一鍵加入。總覽會顯示完成幾項。',
   },
   {
     route: 'detail', target: '[data-section="sub_events"]', title: '小活動',
@@ -33,7 +33,7 @@ const STEPS = [
   },
   {
     route: 'detail', target: '[data-section="lodgings"]', title: '住房',
-    text: '按「找住房」輸入預算、人數、房型，一鍵打開各訂房網站；住房旁邊還有「附近停車場」「附近美食」。只提供連結，不處理付款。',
+    text: '按「找住房」輸入預算、人數、房型，一鍵打開各訂房網站；新增住房時貼上 Google 地圖連結會自動填名稱和地址。住房旁邊還有「附近停車場」「附近美食」。只提供連結，不處理付款。',
   },
   {
     route: 'detail', target: '[data-section="transports"]', title: '交通',
@@ -41,7 +41,7 @@ const STEPS = [
   },
   {
     route: 'detail', target: '[data-section="foods"]', title: '美食',
-    text: '「附近美食」搜尋場地或住房附近的店，喜歡就記下來；填了每人預算會列入匯出。',
+    text: '「附近美食」搜尋場地或住房附近的店，喜歡就記下來；在 Google 地圖按「分享」複製連結，貼到新增美食的表單會自動填店名和地址。填了每人預算會列入匯出。',
   },
   {
     route: 'detail', target: '[data-tour="budget"]', title: '預算',
@@ -57,7 +57,7 @@ const STEPS = [
   },
   {
     route: 'detail', target: '[data-action="export-trip"]', title: '匯出行程、分攤費用',
-    text: '會帶入活動裡填的同行人數和門票，住房、交通、小活動、餐費自動算出每人要付多少，可存成圖片傳給朋友或印成 PDF。',
+    text: '會帶入活動裡填的同行人數和門票，住房、交通、小活動、餐費自動算出每人要付多少，可存成圖片或 PDF；按「分享連結」產生唯讀網址，朋友不用登入就能看到最新行程。',
   },
   {
     route: 'detail', target: '[data-section="attendances"]', title: '參加紀錄',
@@ -66,6 +66,10 @@ const STEPS = [
   {
     route: '#/settings', target: '[data-tour="car"]', title: '我的車',
     text: '開車的話先在這裡填一次油耗，油錢會用中油最新牌價自動試算。國定假日記得在交通勾「連假」。',
+  },
+  {
+    route: '#/settings', target: '.search-btn', title: '搜尋',
+    text: '忘記某間店、某個住宿記在哪一場？按放大鏡輸入關鍵字，活動、小活動、住房、交通、美食、參加紀錄和清單會一起找。',
   },
   {
     route: '#/settings', target: '#help-btn', title: '想再看一次？',

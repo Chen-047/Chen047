@@ -13,6 +13,9 @@ import { suggestions, byOrder, progress } from './checklist.js';
 import { prefetchWeather, weatherFor } from './weather.js';
 import { budgetStatus } from './budget.js';
 import { calendarEvents, gcalUrl, icsFile } from './calendar.js';
+import { readMapsLink } from './maps-link.js';
+import { viewShare } from './share.js';
+import { SEARCH_TABLES, KIND_LABEL, buildIndex, search, snippet } from './search.js';
 import { planCopy, bumpName, nextYearSameWeekday, COPY_PARTS, tidyPatch, recapList, dismissRecap, endedOn } from './lifecycle.js';
 import { auth } from './auth.js';
 
@@ -90,9 +93,19 @@ const routes = [
   [/^#\/plans$/, viewPlans],
   [/^#\/settings$/, viewSettings],
   [/^#\/tour-demo$/, viewTourDemo],
+  [/^#\/search(?:\?q=(.*))?$/, viewSearch],
 ];
 
 async function render() {
+  // 分享連結：朋友不用登入，只顯示唯讀行程
+  const share = location.hash.match(/^#\/share\/([^/?]+)/);
+  document.body.classList.toggle('shared', !!share);
+  if (share) {
+    $banner.hidden = true;
+    try { $app.innerHTML = await viewShare(share[1], render); }
+    catch (e) { $app.innerHTML = `<p class="error">載入失敗：${esc(e.message)}</p>`; }
+    return;
+  }
   // 訪客模式下每次換頁都重新確認開關，主人重新開啟保護後會立刻回到登入畫面
   if (auth.enabled && !auth.signedIn) await auth.loadSettings();
   const paused = auth.enabled && !auth.loginRequired;
@@ -105,6 +118,7 @@ async function render() {
   if (showLogin) { $app.innerHTML = viewLogin(); return; }
   await tidyEnded();
   const hash = location.hash || '#/';
+  document.querySelector('.search-btn')?.classList.toggle('active', hash.startsWith('#/search'));
   document.querySelectorAll('nav a').forEach((a) => {
     const target = a.getAttribute('href');
     a.classList.toggle('active', target === '#/' ? hash === '#/' : hash.startsWith(target));
@@ -284,17 +298,17 @@ async function viewFestivals() {
 async function viewFestivalDetail(id) {
   const f = await store.get('festivals', id);
   if (!f) return '<p>找不到這筆活動。<a href="#/festivals">回列表</a></p>';
-  const [records, lodgings, transports, foods, subs, checks] = await Promise.all(['attendances', 'lodgings', 'transports', 'foods', 'sub_events', 'checklist_items'].map((t) => store.list(t)));
+  const [records, lodgings, transports, foods, subs, checks, templates] = await Promise.all(['attendances', 'lodgings', 'transports', 'foods', 'sub_events', 'checklist_items', 'checklist_templates'].map((t) => store.list(t).catch(() => [])));
   const mine = (rows) => rows.filter((r) => r.festival_id === id);
   // 台鐵／捷運票價、開車國道里程在背景查，查到後重畫這頁
   const here = location.hash;
   prefetchFares(mine(transports), f.city).then((changed) => { if (changed && location.hash === here) render(); });
   prefetchWeather([f]).then((changed) => { if (changed && location.hash === here) render(); });
-  return detailHtml(f, { records: mine(records), lodgings: mine(lodgings), transports: mine(transports), foods: mine(foods), subs: mine(subs), checks: mine(checks) });
+  return detailHtml(f, { records: mine(records), lodgings: mine(lodgings), transports: mine(transports), foods: mine(foods), subs: mine(subs), checks: mine(checks), templates });
 }
 
 // 活動頁內容（新手導覽的範例頁也用這個）
-function detailHtml(f, { records, lodgings, transports, foods, subs, checks = [] }, banner = '') {
+function detailHtml(f, { records, lodgings, transports, foods, subs, checks = [], templates = [] }, banner = '') {
   const id = f.id;
   return `${banner}
     <p class="back"><a href="#/festivals">${icon('arrow-left')}活動列表</a></p>
@@ -320,7 +334,7 @@ function detailHtml(f, { records, lodgings, transports, foods, subs, checks = []
         ${f.note ? `<dt>備註</dt><dd class="pre">${esc(f.note)}</dd>` : ''}
       </dl>
     </section>
-    ${checklistSection(f, checks, { lodgings, transports, subs, weather: weatherFor(f) })}
+    ${checklistSection(f, checks, { lodgings, transports, subs, weather: weatherFor(f) }, templates)}
     ${section('小活動', 'sub_events', [...subs].sort(byDate('start_at')), id, (r) => subEventRow(r, f))}
     ${section('住房', 'lodgings', [...lodgings].sort(byDate('check_in')), id, lodgingRow, `<button data-action="find-lodging" data-id="${esc(id)}">${icon('search')}找住房</button>`)}
     ${section('交通', 'transports', [...transports].sort(byDate('depart_at')), id, transportRow, `<button data-action="find-transit" data-id="${esc(id)}">${icon('train')}查時刻表</button>`)}
@@ -349,14 +363,17 @@ function viewTourDemo() {
 }
 
 // 行前清單：直接在頁面上勾選、新增、刪除，不用開表單
-function checklistSection(f, items, data) {
+const normText = (t) => String(t || '').trim().toLowerCase();
+function checklistSection(f, items, data, templates = []) {
   const list = [...items].sort(byOrder);
   const { done, total } = progress(list);
   const more = suggestions(f, data, list).length;
   const label = total ? `依活動補充（${more}）` : '自動產生清單';
+  const have = new Set(list.map((r) => normText(r.text)));
+  const fromTpl = templates.filter((t) => !have.has(normText(t.text))).length;
   return `<section class="card" data-section="checklist">
     <div class="head"><h2>行前清單 ${total ? `<span class="count">${done}／${total}</span>` : ''}</h2>
-      <span class="head-actions">${more ? `<button data-action="check-suggest" data-id="${esc(f.id)}">${icon('sparkles')}${label}</button>` : ''}</span></div>
+      <span class="head-actions"><button data-action="check-template" data-id="${esc(f.id)}">${icon('clipboard')}我的範本${fromTpl ? `（${fromTpl}）` : ''}</button>${more ? `<button data-action="check-suggest" data-id="${esc(f.id)}">${icon('sparkles')}${label}</button>` : ''}</span></div>
     ${total ? `<div class="bar wide" aria-hidden="true"><i style="width:${Math.round((done / total) * 100)}%"></i></div>
     <ul class="checklist">${list.map((r) => `<li class="${r.done ? 'done' : ''}">
       <label><input type="checkbox" data-check="${esc(r.id)}" ${r.done ? 'checked' : ''}><span>${esc(r.text)}</span></label>
@@ -461,6 +478,35 @@ async function viewPlans() {
     }).join('')}`;
 }
 
+// ---------- 頁面：搜尋 ----------
+let searchIndex = [];
+async function viewSearch(q = '') {
+  const all = await Promise.all(SEARCH_TABLES.map((t) => store.list(t).catch(() => [])));
+  searchIndex = buildIndex(Object.fromEntries(SEARCH_TABLES.map((t, i) => [t, all[i]])));
+  const query = (() => { try { return decodeURIComponent(q); } catch { return q; } })();
+  setTimeout(() => { const el = document.getElementById('search-q'); if (el && !tourActive()) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } });
+  return `<h1>搜尋</h1>
+    <div class="search-box">${icon('search')}<input id="search-q" type="search" value="${esc(query)}" placeholder="店名、地址、活動、備註、清單…" aria-label="搜尋" autocomplete="off" enterkeyhint="search"></div>
+    <div id="search-results">${searchResults(query)}</div>`;
+}
+function searchResults(q) {
+  if (!q.trim()) return '<p class="muted">輸入關鍵字，會一起找活動、小活動、住房、交通、美食、參加紀錄和行前清單。用空白分開多個關鍵字，例如「台南 牛肉湯」。</p>';
+  const hits = search(searchIndex, q);
+  if (!hits.length) return `<p class="muted">找不到「${esc(q)}」。</p>`;
+  return `<p class="muted">找到 ${hits.length} 筆${hits.length >= 100 ? '（只列前 100 筆）' : ''}</p>
+    <ul class="search-list">${hits.map((h) => {
+      const sn = snippet(h, q);
+      return `<li><a href="#/festivals/${esc(h.fid)}"><span class="pill">${esc(KIND_LABEL[h.kind])}</span><span class="sr-main"><b>${esc(h.title)}</b>${h.festival ? `<small class="muted">${esc(h.festival)}</small>` : ''}${sn ? `<small class="sr-snip">${esc(sn)}</small>` : ''}</span></a></li>`;
+    }).join('')}</ul>`;
+}
+// 打字時只更新結果，不重畫整頁（輸入框不會失去焦點）；網址記住關鍵字，返回時還在
+document.addEventListener('input', (e) => {
+  if (e.target.id !== 'search-q') return;
+  const q = e.target.value;
+  document.getElementById('search-results').innerHTML = searchResults(q);
+  history.replaceState(null, '', `#/search${q ? `?q=${encodeURIComponent(q)}` : ''}`);
+});
+
 // ---------- 頁面：設定（備份） ----------
 async function viewSettings() {
   await loadVehicle();
@@ -517,6 +563,7 @@ async function viewSettings() {
 }
 
 // ---------- 共用表單 ----------
+const MAPS_FILL = { foods: { name: 'name', label: '店名' }, lodgings: { name: 'name', label: '住宿名稱' } };
 async function openForm(table, id, preset = {}) {
   const def = TABLES[table];
   const rec = id ? await store.get(table, id) : { ...Object.fromEntries(def.fields.filter((f) => f.default).map((f) => [f.key, f.default])), ...preset };
@@ -538,8 +585,13 @@ async function openForm(table, id, preset = {}) {
     }
   };
 
+  // 美食、住房：貼上 Google 地圖連結自動填名稱和地址
+  const mapsFill = MAPS_FILL[table];
   $dialog.innerHTML = `<form method="dialog">
     <h2>${id ? '編輯' : '新增'}${def.label}</h2>
+    ${mapsFill ? `<div class="field maps-paste"><span>${icon('map-pin')}貼上 Google 地圖連結</span>
+      <div class="check-add"><input data-maps-paste placeholder="在 Google 地圖按「分享」→ 複製連結，貼在這裡" aria-label="Google 地圖連結" autocomplete="off" inputmode="url"><button type="button" data-maps-fill>自動填</button></div>
+      <small class="muted" data-maps-msg>會自動填好${esc(mapsFill.label)}和地址，貼上就會開始讀。</small></div>` : ''}
     ${def.fields.map((f) => `<${f.type === 'checkbox' ? 'div' : 'label'} class="field" ${f.showIf ? `data-show-if='${esc(JSON.stringify(f.showIf))}'` : ''}><span>${esc(f.label)}${f.required ? ' *' : ''}${f.remind ? ` <small class="remind">${icon('alarm')}提醒日</small>` : ''}</span>${input(f)}${f.hint ? `<small class="muted">${esc(f.hint)}</small>` : ''}</${f.type === 'checkbox' ? 'div' : 'label'}>`).join('')}
     <div class="actions-bar"><button value="cancel" formnovalidate>取消</button><button value="ok" class="primary">儲存</button></div>
   </form>`;
@@ -550,6 +602,23 @@ async function openForm(table, id, preset = {}) {
   });
   $form.onchange = applyShowIf;
   applyShowIf();
+  if (mapsFill) {
+    const $in = $form.querySelector('[data-maps-paste]');
+    const $msg = $form.querySelector('[data-maps-msg]');
+    const fill = async () => {
+      if (!$in.value.trim()) return;
+      $msg.className = 'muted'; $msg.textContent = '讀取中…';
+      try {
+        const r = await readMapsLink($in.value);
+        if (r.name) $form.elements[mapsFill.name].value = r.name;
+        if (r.address) $form.elements.address.value = r.address;
+        $msg.className = 'ok'; $msg.textContent = `已填入${[r.name && mapsFill.label, r.address && '地址'].filter(Boolean).join('和')}，請確認一下。${r.address ? '' : '這個連結沒有地址，可以再補。'}`;
+      } catch (e) { $msg.className = 'error'; $msg.textContent = e.message; }
+    };
+    $in.onpaste = () => setTimeout(fill);
+    $in.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); fill(); } }; // 不要送出表單
+    $form.querySelector('[data-maps-fill]').onclick = fill;
+  }
   $dialog.returnValue = '';
   $dialog.showModal();
   $dialog.onclose = async () => {
@@ -606,6 +675,66 @@ async function openSuggestions(fid) {
     for (const x of picks) await store.save('checklist_items', null, { festival_id: fid, text: x.text, done: false, sort: ++sort });
     render();
   };
+}
+
+// 我的清單範本：常帶的東西存一次，每個活動都能一鍵加入；也可以把這份清單存成範本
+async function openTemplates(fid) {
+  const [tplAll, checks] = await Promise.all([store.list('checklist_templates'), store.list('checklist_items')]);
+  const tpl = [...tplAll].sort(byOrder);
+  const items = checks.filter((r) => r.festival_id === fid);
+  const have = new Set(items.map((r) => normText(r.text)));
+  const inTpl = new Set(tpl.map((t) => normText(t.text)));
+  const fresh = [...new Map(items.filter((r) => !inTpl.has(normText(r.text))).map((r) => [normText(r.text), r])).values()];
+  $dialog.innerHTML = `<form method="dialog" class="tpl-form">
+    <h2>我的清單範本</h2>
+    <p class="muted">常帶的東西存在這裡，每個活動都能勾選加入。按 ${icon('x')} 從範本移除，不影響已經加進清單的項目。</p>
+    ${tpl.length ? `<ul class="suggest-list tpl-list">${tpl.map((t) => {
+      const dup = have.has(normText(t.text));
+      return `<li><label><input type="checkbox" name="pick" value="${esc(t.id)}" ${dup ? 'disabled' : 'checked'}><span><span class="sg-text">${esc(t.text)}</span>${dup ? '<small class="sg-why">已在清單</small>' : ''}</span></label>
+        <button type="button" class="icon-btn sm" data-x="del" data-id="${esc(t.id)}" title="從範本移除" aria-label="從範本移除「${esc(t.text)}」">${icon('x')}</button></li>`;
+    }).join('')}</ul>` : '<p class="muted empty">範本還是空的。下面可以新增，或把這個活動目前的清單存進來。</p>'}
+    <div class="check-add"><input data-x="new" maxlength="200" placeholder="新增到範本，例如 行動電源、證件" aria-label="新增範本項目" autocomplete="off"><button type="button" data-x="add">${icon('plus')}新增</button></div>
+    ${fresh.length ? `<p><button type="button" class="linkish" data-x="save-all">${icon('upload')}把這個活動的清單存進範本（${fresh.length} 項）</button></p>` : ''}
+    <div class="actions-bar"><span class="spacer"></span><button value="cancel" formnovalidate>關閉</button><button value="ok" class="primary" data-x="ok">加入清單</button></div>
+  </form>`;
+  const $form = $dialog.querySelector('form');
+  const sync = () => {
+    const n = $form.querySelectorAll('input[name=pick]:checked').length;
+    const ok = $form.querySelector('[data-x=ok]');
+    ok.textContent = n ? `加入 ${n} 項` : '加入清單'; ok.disabled = !n;
+  };
+  sync();
+  $form.onchange = sync;
+  let maxSort = tpl.reduce((m, t) => Math.max(m, t.sort ?? 0), -1);
+  const reopen = () => { $dialog.onclose = null; $dialog.close(); openTemplates(fid); };
+  const addNew = async () => {
+    const input = $form.querySelector('[data-x=new]');
+    const text = input.value.trim();
+    if (!text || inTpl.has(normText(text))) { input.value = ''; return; }
+    await store.save('checklist_templates', null, { text, sort: ++maxSort });
+    reopen();
+  };
+  $form.querySelector('[data-x=new]').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); addNew(); } };
+  $form.onclick = async (e) => {
+    const x = e.target.closest('button')?.dataset.x;
+    if (x === 'add') addNew();
+    if (x === 'del') { await store.remove('checklist_templates', e.target.closest('button').dataset.id); reopen(); }
+    if (x === 'save-all') {
+      for (const r of [...fresh].sort(byOrder)) await store.save('checklist_templates', null, { text: r.text.trim(), sort: ++maxSort });
+      reopen();
+    }
+  };
+  $dialog.returnValue = '';
+  // 關掉時一律重畫：範本可能改過，清單按鈕上的數字要更新
+  $dialog.onclose = async () => {
+    if ($dialog.returnValue === 'ok') {
+      const ids = [...$form.querySelectorAll('input[name=pick]:checked')].map((c) => c.value);
+      let sort = items.reduce((m, r) => Math.max(m, r.sort ?? 0), -1);
+      for (const t of tpl.filter((x) => ids.includes(x.id))) await store.save('checklist_items', null, { festival_id: fid, text: t.text, done: false, sort: ++sort });
+    }
+    render();
+  };
+  $dialog.showModal();
 }
 
 // 複製活動：每年都去的活動，連住房、交通、小活動、美食、清單一起複製，日期往後移
@@ -742,6 +871,8 @@ document.addEventListener('click', async (e) => {
     openExport(b.dataset.id);
   } else if (b.dataset.action === 'add-calendar') {
     openCalendar(b.dataset.id);
+  } else if (b.dataset.action === 'check-template') {
+    openTemplates(b.dataset.id);
   } else if (b.dataset.action === 'copy-festival') {
     openCopy(b.dataset.id);
   } else if (b.dataset.action === 'recap-write') {
@@ -834,6 +965,7 @@ async function showOnboarding() {
 }
 document.getElementById('help-btn').addEventListener('click', showOnboarding);
 function maybeOnboarding() {
+  if (document.body.classList.contains('shared')) return;
   if (onboardingSeen() || tourActive() || document.body.classList.contains('logged-out') || document.querySelector('dialog[open]')) return;
   showOnboarding();
 }

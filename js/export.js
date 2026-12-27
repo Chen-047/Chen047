@@ -53,6 +53,7 @@ export async function openExport(festivalId) {
       <div class="export-preview" id="export-preview"></div>
       <div class="actions-bar">
         <button type="button" data-x="close">關閉</button>
+        <button type="button" data-x="share">分享連結</button>
         <button type="button" data-x="pdf">存成 PDF</button>
         <button type="button" class="primary" data-x="png">下載圖片</button>
       </div>
@@ -74,11 +75,13 @@ export async function openExport(festivalId) {
     if (x === 'close') $dialog.close();
     if (x === 'png') await downloadPng(e.target, $preview.firstElementChild, `${f.name}-行程.png`);
     if (x === 'pdf') printPdf($preview.firstElementChild);
+    if (x === 'share') (await import('./share.js')).openShare(festivalId);
   };
   $dialog.showModal();
 }
 
-function card(f, lodgings, transports, state, subs) {
+// 行程卡片：匯出圖片和分享連結的唯讀頁共用
+export function card(f, lodgings, transports, state, subs) {
   const c = calcShares(state);
   const range = f.start_date ? (f.end_date && f.end_date !== f.start_date ? `${f.start_date} ～ ${f.end_date}` : f.start_date) : '日期未定';
   const place = [f.city, f.venue].filter(Boolean).join('・');
