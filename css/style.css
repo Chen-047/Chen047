@@ -467,3 +467,51 @@ body.shared header nav, body.shared .help-btn, body.shared .search-btn { display
 .share-form .ok { color: var(--ok); }
 .share-view .export-preview .export-card { width: auto; max-width: 720px; margin: 0 auto; zoom: 1; }
 @media (max-width: 760px) { .share-view .export-preview .export-card { padding: 20px 16px; } }
+
+/* 活動頁：跳到各區塊 */
+.jump { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: -4px 0 16px; padding: 2px 0; }
+.jump .chip { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 4px 12px; border-radius: 999px; font-size: 14px; background: var(--card); }
+.jump .count { color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums; }
+[data-section] { scroll-margin-top: 72px; }
+[data-section].flash { animation: flash 1.2s var(--ease); }
+@keyframes flash { 0% { box-shadow: 0 0 0 2px var(--accent); } 100% { box-shadow: 0 0 0 2px transparent; } }
+@media (prefers-reduced-motion: reduce) { [data-section].flash { animation: none; } }
+
+/* 下一步提示 */
+.next-card h2 { margin: 0 0 8px; font-size: 16px; }
+.next-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.next-list li { display: flex; align-items: flex-start; gap: 8px; color: var(--muted); }
+.next-list li .i { flex: none; margin-top: 3px; color: var(--faint); }
+.next-list li.hot, .next-list li.hot .i { color: var(--accent-ink); }
+.next-list .linkish { text-align: left; padding: 0; color: inherit; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.next-list.compact { margin-top: 8px; font-size: 14px; gap: 2px; }
+
+/* 刪除後的「復原」提示 */
+#toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 20; display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 24px); padding: 8px 8px 8px 16px; border-radius: var(--r-ctl); background: var(--text); color: var(--bg); box-shadow: 0 4px 16px rgb(0 0 0 / .18); font-size: 14px; }
+#toast[hidden] { display: none; }
+#toast span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#toast .linkish { color: inherit; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+#toast .icon-btn { color: inherit; opacity: .7; }
+
+/* 導覽列圖示：桌機只顯示文字，手機改成畫面底部的大按鈕 */
+.nav-i { display: none; }
+@media (max-width: 600px) {
+  header nav {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; margin: 0; width: auto; order: 0;
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; overflow: visible;
+    padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line);
+  }
+  header nav a { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0 4px; font-size: 11px; border-radius: var(--r-ctl); min-height: 48px; justify-content: center; }
+  header nav a.active { background: none; color: var(--accent-ink); }
+  .nav-i { display: block; width: 22px; height: 22px; }
+  header { padding-bottom: 8px; }
+  main { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
+  #toast { bottom: calc(72px + env(safe-area-inset-bottom)); }
+  body.shared main { padding-bottom: 40px; }
+}
+
+/* 行前清單拖曳排序 */
+.checklist .grip { cursor: grab; touch-action: none; opacity: .45; margin-left: -6px; }
+.checklist li:hover .grip, .checklist .grip:focus-visible { opacity: 1; }
+.checklist li.dragging { background: var(--raised); border-radius: var(--r-ctl); box-shadow: 0 2px 8px rgb(0 0 0 / .12); }
+.checklist li.dragging .grip { cursor: grabbing; }

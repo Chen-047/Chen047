@@ -14,6 +14,7 @@ import { prefetchWeather, weatherFor } from './weather.js';
 import { budgetStatus } from './budget.js';
 import { calendarEvents, gcalUrl, icsFile } from './calendar.js';
 import { readMapsLink } from './maps-link.js';
+import { nextSteps } from './nextsteps.js';
 import { viewShare } from './share.js';
 import { SEARCH_TABLES, KIND_LABEL, buildIndex, search, snippet } from './search.js';
 import { planCopy, bumpName, nextYearSameWeekday, COPY_PARTS, tidyPatch, recapList, dismissRecap, endedOn } from './lifecycle.js';
@@ -322,6 +323,8 @@ function detailHtml(f, { records, lodgings, transports, foods, subs, checks = []
       <button data-edit="festivals" data-id="${esc(f.id)}">編輯</button>
       <button class="danger" data-del="festivals" data-id="${esc(f.id)}">刪除</button></span>
     </div>
+    ${jumpBar({ checks, subs, lodgings, transports, foods, records })}
+    ${nextHtml(nextSteps(f, { lodgings, transports, checks }, today()))}
     <section class="card">
       <dl class="kv">
         <dt>類型</dt><dd>${esc(catLabel(f))}</dd>
@@ -364,6 +367,89 @@ function viewTourDemo() {
 
 // 行前清單：直接在頁面上勾選、新增、刪除，不用開表單
 const normText = (t) => String(t || '').trim().toLowerCase();
+
+// 刪除後在畫面下方顯示「已刪除・復原」，8 秒內按復原就原樣放回（含一起刪掉的子資料）
+let toastTimer;
+function toast(html, { action, ms = 8000 } = {}) {
+  let el = document.getElementById('toast');
+  if (!el) { el = document.createElement('div'); el.id = 'toast'; el.setAttribute('role', 'status'); document.body.append(el); }
+  clearTimeout(toastTimer);
+  el.innerHTML = `<span>${html}</span>${action ? `<button type="button" class="linkish" data-toast-act>${icon('undo')}${esc(action.label)}</button>` : ''}<button type="button" class="icon-btn sm" data-toast-close aria-label="關閉">${icon('x')}</button>`;
+  el.hidden = false;
+  const hide = () => { el.hidden = true; clearTimeout(toastTimer); };
+  el.querySelector('[data-toast-close]').onclick = hide;
+  if (action) el.querySelector('[data-toast-act]').onclick = async (e) => { e.currentTarget.disabled = true; hide(); await action.run(); };
+  toastTimer = setTimeout(hide, ms);
+}
+async function removeWithUndo(table, id) {
+  const snap = await store.snapshot(table, id).catch(() => null);
+  const name = snap?.[0]?.[1]?.[0]?.name || snap?.[0]?.[1]?.[0]?.text || '';
+  await store.remove(table, id);
+  toast(`已刪除${TABLES[table]?.label || ''}${name ? `「${esc(name)}」` : ''}`, snap ? { action: {
+    label: '復原',
+    run: async () => {
+      try { await store.restore(snap); toast('已復原', { ms: 2500 }); } catch (err) { toast(`復原失敗：${esc(err.message)}`); }
+      if (table === 'festivals' && location.hash === '#/festivals') location.hash = `#/festivals/${id}`; else render();
+    },
+  } } : {});
+}
+
+// 行前清單排序：按住左邊的點點拖曳（手機手指也可以），或聚焦後按上下鍵；放開後存成新的順序
+async function saveOrder(ids) {
+  const rows = await store.list('checklist_items');
+  const cur = new Map(rows.map((r) => [r.id, r.sort ?? 0]));
+  for (const [i, id] of ids.entries()) if (cur.get(id) !== (i + 1) * 10) await store.save('checklist_items', id, { sort: (i + 1) * 10 });
+}
+const orderOf = (ul) => [...ul.children].map((li) => li.dataset.id);
+document.addEventListener('pointerdown', (e) => {
+  const grip = e.target.closest('[data-drag]');
+  if (!grip || e.button > 0) return;
+  const li = grip.closest('li'); const ul = li.parentElement;
+  const before = orderOf(ul).join();
+  e.preventDefault();
+  grip.setPointerCapture(e.pointerId);
+  li.classList.add('dragging');
+  const move = (ev) => {
+    const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('li');
+    if (!over || over === li || over.parentElement !== ul) return;
+    // 往前拖就放到它前面、往後拖就放到它後面（清單是多欄排列，用順序判斷不會跳來跳去）
+    const kids = [...ul.children];
+    over[kids.indexOf(over) < kids.indexOf(li) ? 'before' : 'after'](li);
+  };
+  const up = async () => {
+    grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up);
+    li.classList.remove('dragging');
+    if (orderOf(ul).join() !== before) { await saveOrder(orderOf(ul)); render(); }
+  };
+  grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
+});
+document.addEventListener('keydown', async (e) => {
+  const grip = e.target.closest?.('[data-drag]');
+  if (!grip || !['ArrowUp', 'ArrowDown'].includes(e.key)) return;
+  e.preventDefault();
+  const li = grip.closest('li'); const sib = e.key === 'ArrowUp' ? li.previousElementSibling : li.nextElementSibling;
+  if (!sib) return;
+  sib[e.key === 'ArrowUp' ? 'before' : 'after'](li);
+  grip.focus();
+  const ul = li.parentElement; const id = li.dataset.id;
+  await saveOrder(orderOf(ul)); await render();
+  document.querySelector(`[data-sortable] > li[data-id="${CSS.escape(id)}"] [data-drag]`)?.focus();
+});
+
+// 活動頁上方：跳到各區塊（手機上不用一直往下滑）
+function jumpBar({ checks, subs, lodgings, transports, foods, records }) {
+  const items = [['checklist', '清單', checks.length], ['sub_events', '小活動', subs.length], ['lodgings', '住房', lodgings.length], ['transports', '交通', transports.length], ['foods', '美食', foods.length], ['attendances', '紀錄', records.length]];
+  return `<nav class="jump" aria-label="跳到區塊">${items.map(([k, label, n]) => `<button type="button" class="chip" data-jump="${k}">${label}${n ? ` <span class="count">${n}</span>` : ''}</button>`).join('')}</nav>`;
+}
+// 下一步提示：越急的越前面，點一下跳到相關區塊
+function nextHtml(steps, { compact = false } = {}) {
+  if (!steps.length) return '';
+  const list = compact ? steps.slice(0, 2) : steps;
+  const li = (x) => `<li class="${x.days <= 3 ? 'hot' : ''}">${icon(x.days <= 3 ? 'alarm' : 'circle-dot')}${x.section && !compact ? `<button type="button" class="linkish" data-jump="${x.section}">${esc(x.text)}</button>` : `<span>${esc(x.text)}</span>`}</li>`;
+  return compact
+    ? `<ul class="next-list compact">${list.map(li).join('')}${steps.length > 2 ? `<li class="muted">還有 ${steps.length - 2} 項</li>` : ''}</ul>`
+    : `<section class="card next-card" data-tour="next"><h2>下一步</h2><ul class="next-list">${list.map(li).join('')}</ul></section>`;
+}
 function checklistSection(f, items, data, templates = []) {
   const list = [...items].sort(byOrder);
   const { done, total } = progress(list);
@@ -373,9 +459,10 @@ function checklistSection(f, items, data, templates = []) {
   const fromTpl = templates.filter((t) => !have.has(normText(t.text))).length;
   return `<section class="card" data-section="checklist">
     <div class="head"><h2>行前清單 ${total ? `<span class="count">${done}／${total}</span>` : ''}</h2>
-      <span class="head-actions"><button data-action="check-template" data-id="${esc(f.id)}">${icon('clipboard')}我的範本${fromTpl ? `（${fromTpl}）` : ''}</button>${more ? `<button data-action="check-suggest" data-id="${esc(f.id)}">${icon('sparkles')}${label}</button>` : ''}</span></div>
+      <span class="head-actions">${list.some((r, i) => r.done && list.slice(i + 1).some((x) => !x.done)) ? `<button data-action="check-done-last" data-id="${esc(f.id)}" title="已勾選的移到清單最後">${icon('arrow-down')}已完成移到最後</button>` : ''}<button data-action="check-template" data-id="${esc(f.id)}">${icon('clipboard')}我的範本${fromTpl ? `（${fromTpl}）` : ''}</button>${more ? `<button data-action="check-suggest" data-id="${esc(f.id)}">${icon('sparkles')}${label}</button>` : ''}</span></div>
     ${total ? `<div class="bar wide" aria-hidden="true"><i style="width:${Math.round((done / total) * 100)}%"></i></div>
-    <ul class="checklist">${list.map((r) => `<li class="${r.done ? 'done' : ''}">
+    <ul class="checklist" data-sortable="${esc(f.id)}">${list.map((r) => `<li class="${r.done ? 'done' : ''}" data-id="${esc(r.id)}">
+      <button type="button" class="icon-btn sm grip" data-drag title="拖曳調整順序（也可用方向鍵）" aria-label="調整「${esc(r.text)}」的順序">${icon('grip')}</button>
       <label><input type="checkbox" data-check="${esc(r.id)}" ${r.done ? 'checked' : ''}><span>${esc(r.text)}</span></label>
       <button type="button" class="icon-btn sm" data-action="check-del" data-id="${esc(r.id)}" title="刪除" aria-label="刪除「${esc(r.text)}」">${icon('x')}</button></li>`).join('')}</ul>`
     : '<p class="muted empty">還沒有項目。按「自動產生清單」會依這個活動的類型、天氣、住房、交通和小活動整理一份，再自己增減。</p>'}
@@ -467,6 +554,7 @@ async function viewPlans() {
         <div class="plan-body">
           <div class="head"><h2><a href="#/festivals/${esc(f.id)}">${esc(f.name)}</a></h2><span class="muted">${esc(festivalRange(f))}</span></div>
           <p class="plan-status"><span>住房 ${st(L, '候選中')}<span class="muted">${L.length} 筆</span></span><span>交通 ${st(T, '規劃中')}<span class="muted">${T.length} 筆</span></span>${checkProgress(checks.filter((c) => c.festival_id === f.id))}${budgetHtml(f, { lodgings: L, transports: T, subs: subs.filter((r) => r.festival_id === f.id), foods: foods.filter((r) => r.festival_id === f.id) }, { compact: true })}</p>
+          ${nextHtml(nextSteps(f, { lodgings: L, transports: T, checks: checks.filter((c) => c.festival_id === f.id) }, today()), { compact: true })}
           <p class="btn-row">
             <button class="small" data-new="lodgings" data-festival="${esc(f.id)}">${icon('plus')}住房</button>
             <button class="small" data-new="transports" data-festival="${esc(f.id)}">${icon('plus')}交通</button>
@@ -621,7 +709,14 @@ async function openForm(table, id, preset = {}) {
   }
   $dialog.returnValue = '';
   $dialog.showModal();
+  // 填到一半按取消或 Esc：有改過就先問一聲，避免辛苦填的內容不見
+  const snap = () => JSON.stringify([...new FormData($form)].map(([k, v]) => [k, String(v)]));
+  const initial = snap();
+  const discard = () => snap() === initial || confirm('還沒儲存，確定要放棄這次的修改？');
+  $dialog.oncancel = (e) => { if (!discard()) e.preventDefault(); };
+  $form.querySelector('button[value=cancel]').onclick = (e) => { if (!discard()) e.preventDefault(); };
   $dialog.onclose = async () => {
+    $dialog.oncancel = null;
     if ($dialog.returnValue !== 'ok') return;
     const fd = new FormData($dialog.querySelector('form'));
     const values = {};
@@ -808,16 +903,21 @@ async function openCalendar(fid) {
 // ---------- 事件委派 ----------
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('button');
+  if (b?.dataset.jump) {
+    const el = document.querySelector(`[data-section="${CSS.escape(b.dataset.jump)}"]`);
+    if (el) { el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1200); }
+    return;
+  }
   if (!b) return;
   if (b.dataset.new) openForm(b.dataset.new, null, b.dataset.festival ? { festival_id: b.dataset.festival } : {});
   else if (b.dataset.edit) openForm(b.dataset.edit, b.dataset.id);
   else if (b.dataset.del) {
-    const extra = b.dataset.del === 'festivals' ? '\n（相關的住房、交通、參加紀錄也會一併刪除）' : '';
-    if (confirm(`確定刪除這筆${TABLES[b.dataset.del].label}？${extra}`)) {
-      await store.remove(b.dataset.del, b.dataset.id);
-      if (location.hash.startsWith('#/festivals/') && b.dataset.del === 'festivals') location.hash = '#/festivals';
-      else render();
-    }
+    const t = b.dataset.del;
+    // 整場活動連同底下資料一起刪，先確認；其他的直接刪，下方可按「復原」
+    if (t === 'festivals' && !confirm(`確定刪除這筆${TABLES[t].label}？\n（相關的住房、交通、參加紀錄也會一併刪除，刪除後幾秒內可以復原）`)) return;
+    await removeWithUndo(t, b.dataset.id);
+    if (location.hash.startsWith('#/festivals/') && t === 'festivals') location.hash = '#/festivals';
+    else render();
   } else if (b.dataset.action === 'toggle-login') {
     const pause = auth.loginRequired;
     if (pause && !confirm('暫停登入保護後，任何知道網址的人都能看到和修改你的資料。\n測試完請記得回來重新開啟。\n\n確定暫停？')) return;
@@ -857,9 +957,14 @@ document.addEventListener('click', async (e) => {
     });
   } else if (b.dataset.action === 'check-suggest') {
     openSuggestions(b.dataset.id);
+  } else if (b.dataset.action === 'check-done-last') {
+    b.disabled = true;
+    const ids = [...document.querySelectorAll(`[data-sortable="${CSS.escape(b.dataset.id)}"] > li`)];
+    await saveOrder([...ids.filter((li) => !li.classList.contains('done')), ...ids.filter((li) => li.classList.contains('done'))].map((li) => li.dataset.id));
+    render();
   } else if (b.dataset.action === 'check-del') {
     b.disabled = true;
-    await store.remove('checklist_items', b.dataset.id);
+    await removeWithUndo('checklist_items', b.dataset.id);
     render();
   } else if (b.dataset.action === 'onboarding') {
     showOnboarding();

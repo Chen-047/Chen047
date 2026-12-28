@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="app-version" content="2026.12.27-6">
+  <meta name="app-version" content="2026.12.28-2">
   <title>人生紀錄</title>
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
   <link rel="icon" type="image/png" sizes="64x64" href="icons/favicon-64.png">
@@ -18,17 +18,17 @@
     // 在畫面出現前套用主題，避免閃一下
     (function () { var t = localStorage.getItem('pmp001:theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; })();
   </script>
-  <link rel="stylesheet" href="css/style.css?v=2026.12.27-6">
+  <link rel="stylesheet" href="css/style.css?v=2026.12.28-2">
 </head>
 <body>
   <header>
     <a class="brand" href="#/"><img class="brand-icon" src="icons/favicon-64.png" alt="" width="28" height="28"> 人生紀錄</a>
     <nav>
-      <a href="#/">總覽</a>
-      <a href="#/festivals">活動</a>
-      <a href="#/plans">行前規劃</a>
-      <a href="#/records">參加紀錄</a>
-      <a href="#/settings">設定</a>
+      <a href="#/"><svg class="i nav-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" /><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg><span>總覽</span></a>
+      <a href="#/festivals"><svg class="i nav-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z" /><path d="M13 5v2" /><path d="M13 17v2" /><path d="M13 11v2" /></svg><span>活動</span></a>
+      <a href="#/plans"><svg class="i nav-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M13 5h8" /><path d="M13 12h8" /><path d="M13 19h8" /><path d="m3 17 2 2 4-4" /><path d="m3 7 2 2 4-4" /></svg><span>行前規劃</span></a>
+      <a href="#/records"><svg class="i nav-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z" /></svg><span>參加紀錄</span></a>
+      <a href="#/settings"><svg class="i nav-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /><circle cx="12" cy="12" r="3" /></svg><span>設定</span></a>
     </nav>
     <span class="head-tools">
       <a class="icon-btn search-btn" href="#/search" title="搜尋" aria-label="搜尋"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.34-4.34" /></svg></a>
@@ -45,32 +45,33 @@
   <script type="importmap">
   {
     "imports": {
-      "./js/app.js": "./js/app.js?v=2026.12.27-6",
-      "./js/store.js": "./js/store.js?v=2026.12.27-6",
-      "./js/schema.js": "./js/schema.js?v=2026.12.27-6",
-      "./js/config.js": "./js/config.js?v=2026.12.27-6",
-      "./js/fares.js": "./js/fares.js?v=2026.12.27-6",
-      "./js/transit-search.js": "./js/transit-search.js?v=2026.12.27-6",
-      "./js/lodging-search.js": "./js/lodging-search.js?v=2026.12.27-6",
-      "./js/food-search.js": "./js/food-search.js?v=2026.12.27-6",
-      "./js/onboarding.js": "./js/onboarding.js?v=2026.12.27-6",
-      "./js/export.js": "./js/export.js?v=2026.12.27-6",
-      "./js/auth.js": "./js/auth.js?v=2026.12.27-6",
-      "./js/theme.js": "./js/theme.js?v=2026.12.27-6",
-      "./js/icons.js": "./js/icons.js?v=2026.12.27-6",
-      "./js/checklist.js": "./js/checklist.js?v=2026.12.27-6",
-      "./js/weather.js": "./js/weather.js?v=2026.12.27-6",
-      "./js/budget.js": "./js/budget.js?v=2026.12.27-6",
-      "./js/calendar.js": "./js/calendar.js?v=2026.12.27-6",
-      "./js/lifecycle.js": "./js/lifecycle.js?v=2026.12.27-6",
-      "./js/maps-link.js": "./js/maps-link.js?v=2026.12.27-6",
-      "./js/search.js": "./js/search.js?v=2026.12.27-6",
-      "./js/share.js": "./js/share.js?v=2026.12.27-6",
-      "./js/adapters/local.js": "./js/adapters/local.js?v=2026.12.27-6",
-      "./js/adapters/supabase.js": "./js/adapters/supabase.js?v=2026.12.27-6"
+      "./js/app.js": "./js/app.js?v=2026.12.28-2",
+      "./js/store.js": "./js/store.js?v=2026.12.28-2",
+      "./js/schema.js": "./js/schema.js?v=2026.12.28-2",
+      "./js/config.js": "./js/config.js?v=2026.12.28-2",
+      "./js/fares.js": "./js/fares.js?v=2026.12.28-2",
+      "./js/transit-search.js": "./js/transit-search.js?v=2026.12.28-2",
+      "./js/lodging-search.js": "./js/lodging-search.js?v=2026.12.28-2",
+      "./js/food-search.js": "./js/food-search.js?v=2026.12.28-2",
+      "./js/onboarding.js": "./js/onboarding.js?v=2026.12.28-2",
+      "./js/export.js": "./js/export.js?v=2026.12.28-2",
+      "./js/auth.js": "./js/auth.js?v=2026.12.28-2",
+      "./js/theme.js": "./js/theme.js?v=2026.12.28-2",
+      "./js/icons.js": "./js/icons.js?v=2026.12.28-2",
+      "./js/checklist.js": "./js/checklist.js?v=2026.12.28-2",
+      "./js/weather.js": "./js/weather.js?v=2026.12.28-2",
+      "./js/budget.js": "./js/budget.js?v=2026.12.28-2",
+      "./js/calendar.js": "./js/calendar.js?v=2026.12.28-2",
+      "./js/lifecycle.js": "./js/lifecycle.js?v=2026.12.28-2",
+      "./js/maps-link.js": "./js/maps-link.js?v=2026.12.28-2",
+      "./js/search.js": "./js/search.js?v=2026.12.28-2",
+      "./js/share.js": "./js/share.js?v=2026.12.28-2",
+      "./js/nextsteps.js": "./js/nextsteps.js?v=2026.12.28-2",
+      "./js/adapters/local.js": "./js/adapters/local.js?v=2026.12.28-2",
+      "./js/adapters/supabase.js": "./js/adapters/supabase.js?v=2026.12.28-2"
     }
   }
   </script>
-  <script type="module" src="js/app.js?v=2026.12.27-6"></script>
+  <script type="module" src="js/app.js?v=2026.12.28-2"></script>
 </body>
 </html>
