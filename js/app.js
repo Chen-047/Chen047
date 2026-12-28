@@ -349,13 +349,13 @@ function detailHtml(f, { records, lodgings, transports, foods, subs, checks = []
 function viewTourDemo() {
   if (!tourActive()) { setTimeout(() => { location.hash = '#/festivals'; }); return ''; }
   const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
-  const f = { id: 'tour-demo', name: '範例：夏日音樂祭', category: 'music_fest', status: 'watching', planning: true, start_date: day(30), end_date: day(31), city: '台北市', venue: '臺北流行音樂中心', ticket_sale_date: day(7), ticket_price: 2800, budget: 8000, friends: 1 };
+  const f = { id: 'tour-demo', name: '範例：夏日音樂祭', category: 'music_fest', status: 'watching', planning: false, start_date: day(30), end_date: day(31), city: '台北市', venue: '臺北流行音樂中心', ticket_sale_date: day(5), ticket_price: 2800, budget: 8000, friends: 1 };
   return detailHtml(f, {
     subs: [{ id: 'd1', festival_id: f.id, name: '見面會', kind: 'meet', start_at: `${day(30)}T19:30`, price: 300 }],
     lodgings: [{ id: 'd2', festival_id: f.id, name: '範例旅店', status: 'booked', check_in: day(30), check_out: day(31), price: 3200, address: '台北市南港區' }],
-    transports: [{ id: 'd3', festival_id: f.id, direction: 'round', mode: 'hsr', status: 'idea', depart_at: `${day(30)}T09:00`, from_place: '台中', to_place: '南港' }],
+    transports: [{ id: 'd3', festival_id: f.id, direction: 'round', mode: 'hsr', status: 'idea', booking_open_date: day(2), depart_at: `${day(30)}T09:00`, from_place: '台中', to_place: '南港', price: 1400 }],
     foods: [{ id: 'd4', festival_id: f.id, name: '範例小吃', kind: 'snack', address: '台北市南港區', budget: 150 }],
-    records: [],
+    records: [{ id: 'd5', festival_id: f.id, attended_date: day(-334), rating: 5, highlights: '去年的夏日音樂祭：壓軸樂團、煙火', memo: '範例：去年下大雨，今年記得帶雨衣！' }],
     checks: [
       { id: 'c1', festival_id: f.id, text: '確認票券／電子票', done: true, sort: 0 },
       { id: 'c2', festival_id: f.id, text: '行動電源', done: true, sort: 1 },
@@ -1143,14 +1143,10 @@ document.addEventListener('change', async (e) => {
 async function showOnboarding() {
   if (tourActive()) return;
   const all = await store.list('festivals').catch(() => []);
-  // 拿來示範的活動：先選規劃中的，再選最近要到的，否則最新的一筆；沒有活動就用範例頁
-  const t = today();
-  const pick = all.find((f) => f.planning)
-    || [...all].filter((f) => (f.start_date || '') >= t).sort(byDate('start_date'))[0]
-    || [...all].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
+  // 活動頁一律用不存檔的範例資料示範：每一區都有內容、按鈕狀態也跟說明對得上，不會動到真的活動
   openOnboarding({
     hasData: all.length > 0,
-    detailHash: pick ? `#/festivals/${pick.id}` : '#/tour-demo',
+    detailHash: '#/tour-demo',
     onNewFestival: () => { location.hash = '#/festivals'; openForm('festivals', null); },
   });
 }

@@ -97,7 +97,7 @@ async function waitFor(sel, ms = 4000) {
 }
 
 // opts.hasData：已經有活動時，最後一步不顯示「新增第一個活動」
-// opts.detailHash：拿來示範的活動頁（沒有活動時用不存檔的範例頁 #/tour-demo）
+// opts.detailHash：拿來示範的活動頁（預設不存檔的範例頁 #/tour-demo）
 // opts.onNewFestival：按「＋ 新增第一個活動」時呼叫
 export function openOnboarding({ hasData = false, detailHash = '#/tour-demo', onNewFestival } = {}) {
   if (active) return;
