@@ -394,36 +394,120 @@ async function removeWithUndo(table, id) {
   } } : {});
 }
 
-// 行前清單排序：按住左邊的點點拖曳（手機手指也可以），或聚焦後按上下鍵；放開後存成新的順序
+// 行前清單排序（像手機主畫面排 App）：長按一項就浮起來跟著手指走，其他項目滑開讓位，放開就放到新位置
+// 電腦：按住左邊的點點拖曳；鍵盤：聚焦點點後按上下鍵
 async function saveOrder(ids) {
   const rows = await store.list('checklist_items');
   const cur = new Map(rows.map((r) => [r.id, r.sort ?? 0]));
   for (const [i, id] of ids.entries()) if (cur.get(id) !== (i + 1) * 10) await store.save('checklist_items', id, { sort: (i + 1) * 10 });
 }
 const orderOf = (ul) => [...ul.children].map((li) => li.dataset.id);
-document.addEventListener('pointerdown', (e) => {
-  const grip = e.target.closest('[data-drag]');
-  if (!grip || e.button > 0) return;
-  const li = grip.closest('li'); const ul = li.parentElement;
+const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function startDrag(li, x, y) {
+  const ul = li.parentElement;
   const before = orderOf(ul).join();
-  e.preventDefault();
-  li.classList.add('dragging');
-  // 拖曳中的那一項不能從畫面結構拿掉（手機會因此放掉手指），所以改成移動「旁邊那一項」
-  const move = (ev) => {
-    if (ev.pointerId !== e.pointerId) return;
-    ev.preventDefault();
-    const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('li');
-    if (!over || over === li || over.parentElement !== ul) return;
+  const r0 = li.getBoundingClientRect();
+  const ghost = li.cloneNode(true);
+  ghost.className = `${li.className} drag-ghost`; ghost.removeAttribute('data-id'); ghost.setAttribute('aria-hidden', 'true');
+  Object.assign(ghost.style, { left: `${r0.left}px`, top: `${r0.top}px`, width: `${r0.width}px`, height: `${r0.height}px` });
+  document.body.append(ghost);
+  li.classList.add('drag-slot');
+  document.body.classList.add('dragging-list');
+  navigator.vibrate?.(10);
+  const off = { x: x - r0.left, y: y - r0.top };
+  let px = x; let py = y; let raf = 0;
+  const follow = () => { ghost.style.transform = `translate(${px - off.x - r0.left}px, ${py - off.y - r0.top}px) scale(1.04)`; };
+  requestAnimationFrame(follow);
+  // 用排版位置（不含動畫中的位移）判斷手指在哪一格上，才不會跳來跳去
+  const slotAt = () => {
+    const u = ul.getBoundingClientRect();
+    return [...ul.children].find((k) => {
+      const l = u.left + k.offsetLeft; const t = u.top + k.offsetTop;
+      return px >= l && px < l + k.offsetWidth && py >= t && py < t + k.offsetHeight;
+    });
+  };
+  const reorder = () => {
+    const over = slotAt();
+    if (!over || over === li) return;
     const kids = [...ul.children]; const i = kids.indexOf(li); const j = kids.indexOf(over);
-    if (j < i) li.after(...kids.slice(j, i)); else li.before(...kids.slice(i + 1, j + 1)); // 中間經過的項目整段往另一邊移
+    const was = new Map(kids.map((k) => [k, k.getBoundingClientRect()]));
+    if (j < i) li.after(...kids.slice(j, i)); else li.before(...kids.slice(i + 1, j + 1)); // 拖曳中的那一項不離開清單（手機才不會放掉手指）
+    if (reduceMotion()) return;
+    for (const k of kids) {
+      if (k === li) continue;
+      const a = was.get(k); const b = k.getBoundingClientRect();
+      const dx = a.left - b.left; const dy = a.top - b.top;
+      if (!dx && !dy) continue;
+      k.style.transition = 'none'; k.style.transform = `translate(${dx}px, ${dy}px)`;
+      requestAnimationFrame(() => requestAnimationFrame(() => { k.style.transition = 'transform .2s cubic-bezier(.2,.7,.3,1)'; k.style.transform = ''; }));
+    }
   };
-  const up = async (ev) => {
-    if (ev.pointerId !== e.pointerId) return;
-    window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
-    li.classList.remove('dragging');
-    if (orderOf(ul).join() !== before) { await saveOrder(orderOf(ul)); render(); }
+  // 拖到畫面上下緣會自動捲動（手機底部有選單，留多一點）
+  const edge = () => {
+    const bottom = innerHeight - (matchMedia('(max-width: 600px)').matches ? 110 : 50);
+    const v = py < 90 ? -Math.ceil((90 - py) / 6) : py > bottom ? Math.ceil((py - bottom) / 6) : 0;
+    if (v) { scrollBy(0, v); reorder(); }
+    raf = requestAnimationFrame(edge);
   };
-  window.addEventListener('pointermove', move, { passive: false }); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+  raf = requestAnimationFrame(edge);
+  return {
+    move(nx, ny) { px = nx; py = ny; follow(); reorder(); },
+    async end() {
+      cancelAnimationFrame(raf);
+      const r = li.getBoundingClientRect();
+      const done = async () => {
+        ghost.remove(); li.classList.remove('drag-slot'); document.body.classList.remove('dragging-list');
+        for (const k of ul.children) { k.style.transition = ''; k.style.transform = ''; }
+        if (orderOf(ul).join() !== before) { await saveOrder(orderOf(ul)); render(); }
+      };
+      if (reduceMotion()) return done();
+      ghost.style.transition = 'transform .18s cubic-bezier(.2,.7,.3,1), box-shadow .18s';
+      ghost.style.transform = `translate(${r.left - r0.left}px, ${r.top - r0.top}px) scale(1)`;
+      ghost.style.boxShadow = 'none';
+      setTimeout(done, 190);
+    },
+  };
+}
+
+// 手機：長按整列（或直接按住點點）開始拖曳；還沒開始前手指一動就當成捲動
+document.addEventListener('touchstart', (e) => {
+  const li = e.target.closest('[data-sortable] > li');
+  if (!li || e.touches.length > 1 || e.target.closest('[data-action="check-del"]')) return;
+  const t0 = e.touches[0]; const id = t0.identifier;
+  let drag = null; let timer = 0;
+  const begin = () => { drag = startDrag(li, t0.clientX, t0.clientY); };
+  const find = (ev) => [...ev.changedTouches].find((t) => t.identifier === id);
+  const move = (ev) => {
+    const t = find(ev); if (!t) return;
+    if (drag) { ev.preventDefault(); drag.move(t.clientX, t.clientY); return; }
+    if (Math.hypot(t.clientX - t0.clientX, t.clientY - t0.clientY) > 8) stop(); // 想捲動，不是拖曳
+  };
+  const end = (ev) => {
+    if (!find(ev)) return;
+    if (drag) { ev.preventDefault(); drag.end(); } // 不要讓放開時誤勾選
+    stop();
+  };
+  const stop = () => {
+    clearTimeout(timer);
+    document.removeEventListener('touchmove', move); document.removeEventListener('touchend', end); document.removeEventListener('touchcancel', end);
+  };
+  document.addEventListener('touchmove', move, { passive: false });
+  document.addEventListener('touchend', end); document.addEventListener('touchcancel', end);
+  if (e.target.closest('[data-drag]')) begin(); else timer = setTimeout(begin, 350);
+}, { passive: true });
+document.addEventListener('contextmenu', (e) => { if (e.target.closest('[data-sortable] > li')) e.preventDefault(); });
+
+// 電腦：按住點點拖曳
+document.addEventListener('pointerdown', (e) => {
+  if (e.pointerType !== 'mouse' || e.button !== 0) return;
+  const grip = e.target.closest('[data-drag]');
+  if (!grip) return;
+  e.preventDefault();
+  const drag = startDrag(grip.closest('li'), e.clientX, e.clientY);
+  const move = (ev) => drag.move(ev.clientX, ev.clientY);
+  const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); drag.end(); };
+  addEventListener('pointermove', move); addEventListener('pointerup', up);
 });
 document.addEventListener('keydown', async (e) => {
   const grip = e.target.closest?.('[data-drag]');
@@ -464,7 +548,7 @@ function checklistSection(f, items, data, templates = []) {
       <span class="head-actions">${list.some((r, i) => r.done && list.slice(i + 1).some((x) => !x.done)) ? `<button data-action="check-done-last" data-id="${esc(f.id)}" title="已勾選的移到清單最後">${icon('arrow-down')}已完成移到最後</button>` : ''}<button data-action="check-template" data-id="${esc(f.id)}">${icon('clipboard')}我的範本${fromTpl ? `（${fromTpl}）` : ''}</button>${more ? `<button data-action="check-suggest" data-id="${esc(f.id)}">${icon('sparkles')}${label}</button>` : ''}</span></div>
     ${total ? `<div class="bar wide" aria-hidden="true"><i style="width:${Math.round((done / total) * 100)}%"></i></div>
     <ul class="checklist" data-sortable="${esc(f.id)}">${list.map((r) => `<li class="${r.done ? 'done' : ''}" data-id="${esc(r.id)}">
-      <button type="button" class="icon-btn sm grip" data-drag title="拖曳調整順序（也可用方向鍵）" aria-label="調整「${esc(r.text)}」的順序">${icon('grip')}</button>
+      <button type="button" class="icon-btn sm grip" data-drag title="按住拖曳調整順序（也可用方向鍵）" aria-label="調整「${esc(r.text)}」的順序">${icon('grip')}</button>
       <label><input type="checkbox" data-check="${esc(r.id)}" ${r.done ? 'checked' : ''}><span>${esc(r.text)}</span></label>
       <button type="button" class="icon-btn sm" data-action="check-del" data-id="${esc(r.id)}" title="刪除" aria-label="刪除「${esc(r.text)}」">${icon('x')}</button></li>`).join('')}</ul>`
     : '<p class="muted empty">還沒有項目。按「自動產生清單」會依這個活動的類型、天氣、住房、交通和小活動整理一份，再自己增減。</p>'}

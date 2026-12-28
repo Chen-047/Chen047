@@ -510,9 +510,18 @@ body.shared header nav, body.shared .help-btn, body.shared .search-btn { display
   body.shared main { padding-bottom: 40px; }
 }
 
-/* 行前清單拖曳排序 */
+/* 行前清單拖曳排序：浮起來的那一項跟著手指，原位置留一格虛線 */
+.checklist { position: relative; }
+.checklist li { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .checklist .grip { cursor: grab; touch-action: none; opacity: .45; margin-left: -6px; }
 .checklist li:hover .grip, .checklist .grip:focus-visible { opacity: 1; }
-.checklist li.dragging { background: var(--raised); border-radius: var(--r-ctl); box-shadow: 0 2px 8px rgb(0 0 0 / .12); }
-.checklist li.dragging .grip { cursor: grabbing; }
 @media (pointer: coarse) { .checklist .grip { width: 40px; height: 40px; opacity: .7; margin-left: -10px; } }
+.checklist li.drag-slot { border: 1px dashed var(--line-strong); border-radius: var(--r-ctl); background: var(--raised); }
+.checklist li.drag-slot > * { visibility: hidden; }
+.drag-ghost { position: fixed; z-index: 50; margin: 0; list-style: none; display: flex; align-items: center; gap: 4px; padding: 0 8px;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--r-ctl); box-shadow: 0 10px 28px rgb(0 0 0 / .22);
+  pointer-events: none; transform-origin: center; will-change: transform; }
+.drag-ghost label { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; }
+.drag-ghost input[type=checkbox] { width: 18px; height: 18px; margin: 0; }
+.drag-ghost .icon-btn.sm { opacity: .6; }
+body.dragging-list, body.dragging-list * { cursor: grabbing !important; }
