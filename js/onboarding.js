@@ -13,7 +13,7 @@ const STEPS = [
   },
   {
     route: '#/festivals', target: 'header nav a[href="#/festivals"]', title: '活動',
-    text: '所有活動都在這裡，可以依類型篩選。音樂祭、演唱會、展覽、旅行、朋友聚會都能記。',
+    text: '所有活動都在這裡，可以依類型篩選。音樂祭、演唱會、展覽、旅行、朋友聚會都能記。手機上這排選單在畫面最下方，大拇指就按得到。',
   },
   {
     route: '#/festivals', target: '[data-new="festivals"]', title: '新增活動',
@@ -77,7 +77,7 @@ const STEPS = [
   },
   {
     route: '#/settings', target: '#help-btn', title: '想再看一次？',
-    text: '隨時按這裡重看導覽。刪錯東西別擔心，畫面下方會出現「復原」；設定頁可以匯出備份，右上角可以切換深色模式。',
+    text: '隨時按這裡重看導覽。刪錯東西別擔心，畫面下方會出現「復原」；表單填到一半按取消，也會先問你要不要放棄。設定頁可以匯出備份，右上角可以切換深色模式。',
   },
 ];
 
