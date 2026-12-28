@@ -515,3 +515,4 @@ body.shared header nav, body.shared .help-btn, body.shared .search-btn { display
 .checklist li:hover .grip, .checklist .grip:focus-visible { opacity: 1; }
 .checklist li.dragging { background: var(--raised); border-radius: var(--r-ctl); box-shadow: 0 2px 8px rgb(0 0 0 / .12); }
 .checklist li.dragging .grip { cursor: grabbing; }
+@media (pointer: coarse) { .checklist .grip { width: 40px; height: 40px; opacity: .7; margin-left: -10px; } }
