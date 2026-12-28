@@ -407,21 +407,23 @@ document.addEventListener('pointerdown', (e) => {
   const li = grip.closest('li'); const ul = li.parentElement;
   const before = orderOf(ul).join();
   e.preventDefault();
-  grip.setPointerCapture(e.pointerId);
   li.classList.add('dragging');
+  // 拖曳中的那一項不能從畫面結構拿掉（手機會因此放掉手指），所以改成移動「旁邊那一項」
   const move = (ev) => {
+    if (ev.pointerId !== e.pointerId) return;
+    ev.preventDefault();
     const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('li');
     if (!over || over === li || over.parentElement !== ul) return;
-    // 往前拖就放到它前面、往後拖就放到它後面（清單是多欄排列，用順序判斷不會跳來跳去）
-    const kids = [...ul.children];
-    over[kids.indexOf(over) < kids.indexOf(li) ? 'before' : 'after'](li);
+    const kids = [...ul.children]; const i = kids.indexOf(li); const j = kids.indexOf(over);
+    if (j < i) li.after(...kids.slice(j, i)); else li.before(...kids.slice(i + 1, j + 1)); // 中間經過的項目整段往另一邊移
   };
-  const up = async () => {
-    grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up);
+  const up = async (ev) => {
+    if (ev.pointerId !== e.pointerId) return;
+    window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
     li.classList.remove('dragging');
     if (orderOf(ul).join() !== before) { await saveOrder(orderOf(ul)); render(); }
   };
-  grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
+  window.addEventListener('pointermove', move, { passive: false }); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
 });
 document.addEventListener('keydown', async (e) => {
   const grip = e.target.closest?.('[data-drag]');
