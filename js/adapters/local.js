@@ -18,7 +18,7 @@ export function createLocalAdapter() {
     async create(table, row) {
       const db = load();
       const now = new Date().toISOString();
-      const rec = { ...row, id: uuid(), created_at: now, updated_at: now };
+      const rec = { created_at: now, updated_at: now, ...row, id: row.id || uuid() }; // 復原刪除時沿用原本的 id
       (db[table] ||= []).push(rec);
       save(db);
       return rec;
