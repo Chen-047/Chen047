@@ -62,6 +62,9 @@ export function summary(f, expenses) {
 
 // 複製到 LINE 的結算文字
 export function settleText(f, s) {
+  if (s.rows.length === 1) {
+    return [`【${f.name}】花費明細`, `總花費 NT$${s.total.toLocaleString()}`, ...s.byCat.map(([l, v]) => `${l}：${v.toLocaleString()}`)].join('\n');
+  }
   const lines = [`【${f.name}】分帳結算`, `總花費 NT$${s.total.toLocaleString()}`];
   for (const r of s.rows) lines.push(`${r.name}：付了 ${Math.round(r.paid).toLocaleString()}，應分攤 ${Math.round(r.owe).toLocaleString()}`);
   lines.push('', ...(s.transfers.length ? s.transfers.map((t) => `${t.from} → ${t.to}：NT$${t.amount.toLocaleString()}`) : ['大家都結清了']));
