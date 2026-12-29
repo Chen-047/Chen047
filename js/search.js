@@ -1,11 +1,11 @@
-// 全站搜尋：活動、小活動、住房、交通、美食、參加紀錄、行前清單一起找
+// 全站搜尋：活動、小活動、住房、交通、美食、參加紀錄、行前清單、花費一起找
 // 關鍵字用空白分開時要全部符合；不分大小寫
 
 const norm = (s) => String(s ?? '').toLowerCase().normalize('NFKC');
 const join = (...xs) => xs.filter((x) => x != null && String(x).trim()).join(' ');
 
-export const SEARCH_TABLES = ['festivals', 'sub_events', 'lodgings', 'transports', 'foods', 'attendances', 'checklist_items'];
-export const KIND_LABEL = { festivals: '活動', sub_events: '小活動', lodgings: '住房', transports: '交通', foods: '美食', attendances: '參加紀錄', checklist_items: '行前清單' };
+export const SEARCH_TABLES = ['festivals', 'sub_events', 'lodgings', 'transports', 'foods', 'attendances', 'checklist_items', 'expenses'];
+export const KIND_LABEL = { festivals: '活動', sub_events: '小活動', lodgings: '住房', transports: '交通', foods: '美食', attendances: '參加紀錄', checklist_items: '行前清單', expenses: '花費' };
 
 // data：{ festivals: [...], lodgings: [...], ... } → 可搜尋的項目
 export function buildIndex(data) {
@@ -19,6 +19,7 @@ export function buildIndex(data) {
   for (const r of data.foods || []) add('foods', r, r.festival_id, r.name, join(r.address, r.kind_other, r.note));
   for (const r of data.attendances || []) add('attendances', r, r.festival_id, fName[r.festival_id] ? `${fName[r.festival_id]} 的紀錄` : '參加紀錄', join(r.highlights, r.memo, r.attended_date));
   for (const r of data.checklist_items || []) add('checklist_items', r, r.festival_id, r.text, '');
+  for (const r of data.expenses || []) add('expenses', r, r.festival_id, r.title, join(r.payer, r.spent_on));
   return out;
 }
 

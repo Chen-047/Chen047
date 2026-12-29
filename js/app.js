@@ -12,9 +12,10 @@ import { icon } from './icons.js';
 import { suggestions, byOrder, progress } from './checklist.js';
 import { prefetchWeather, weatherFor } from './weather.js';
 import { budgetStatus } from './budget.js';
-import { calendarEvents, gcalUrl, icsFile } from './calendar.js';
+import { calendarEvents, gcalUrl, icsFile, monthWeeks, shiftMonth, eventsByDay } from './calendar.js';
 import { readMapsLink } from './maps-link.js';
 import { nextSteps } from './nextsteps.js';
+import { ME, CATEGORIES, categoryLabel, members, parseNames, summary, settleText } from './expenses.js';
 import { viewShare } from './share.js';
 import { SEARCH_TABLES, KIND_LABEL, buildIndex, search, snippet } from './search.js';
 import { planCopy, bumpName, nextYearSameWeekday, COPY_PARTS, tidyPatch, recapList, dismissRecap, endedOn } from './lifecycle.js';
@@ -95,6 +96,7 @@ const routes = [
   [/^#\/settings$/, viewSettings],
   [/^#\/tour-demo$/, viewTourDemo],
   [/^#\/search(?:\?q=(.*))?$/, viewSearch],
+  [/^#\/calendar(?:\?m=(\d{4}-\d{2}))?$/, viewCalendar],
 ];
 
 async function render() {
@@ -122,7 +124,7 @@ async function render() {
   document.querySelector('.search-btn')?.classList.toggle('active', hash.startsWith('#/search'));
   document.querySelectorAll('nav a').forEach((a) => {
     const target = a.getAttribute('href');
-    a.classList.toggle('active', target === '#/' ? hash === '#/' : hash.startsWith(target));
+    a.classList.toggle('active', target === '#/' ? hash === '#/' : hash.startsWith(target) || (target === '#/festivals' && hash.startsWith('#/calendar')));
   });
   for (const [re, view] of routes) {
     const m = hash.match(re);
@@ -269,7 +271,7 @@ function festivalCards(list) {
 let typeFilter = 'all'; // 活動頁的類型篩選（只記在這次瀏覽）
 async function viewFestivals() {
   const all = (await store.list('festivals')).sort(byDate('start_date'));
-  const addBtn = `<button class="primary" data-new="festivals">${icon('plus')}新增活動</button>`;
+  const addBtn = `<span class="head-actions"><a class="button" href="#/calendar">${icon('calendar')}月曆</a><button class="primary" data-new="festivals">${icon('plus')}新增活動</button></span>`;
   if (!all.length) return `<div class="head"><h1>活動</h1>${addBtn}</div><p class="muted">尚未新增活動。</p>`;
   // 只列出有資料的類型
   // 依選項順序列出有資料的類型；自訂名稱排在「其他」前面
@@ -299,17 +301,17 @@ async function viewFestivals() {
 async function viewFestivalDetail(id) {
   const f = await store.get('festivals', id);
   if (!f) return '<p>找不到這筆活動。<a href="#/festivals">回列表</a></p>';
-  const [records, lodgings, transports, foods, subs, checks, templates] = await Promise.all(['attendances', 'lodgings', 'transports', 'foods', 'sub_events', 'checklist_items', 'checklist_templates'].map((t) => store.list(t).catch(() => [])));
+  const [records, lodgings, transports, foods, subs, checks, templates, expenses] = await Promise.all(['attendances', 'lodgings', 'transports', 'foods', 'sub_events', 'checklist_items', 'checklist_templates', 'expenses'].map((t) => store.list(t).catch(() => [])));
   const mine = (rows) => rows.filter((r) => r.festival_id === id);
   // 台鐵／捷運票價、開車國道里程在背景查，查到後重畫這頁
   const here = location.hash;
   prefetchFares(mine(transports), f.city).then((changed) => { if (changed && location.hash === here) render(); });
   prefetchWeather([f]).then((changed) => { if (changed && location.hash === here) render(); });
-  return detailHtml(f, { records: mine(records), lodgings: mine(lodgings), transports: mine(transports), foods: mine(foods), subs: mine(subs), checks: mine(checks), templates });
+  return detailHtml(f, { records: mine(records), lodgings: mine(lodgings), transports: mine(transports), foods: mine(foods), subs: mine(subs), checks: mine(checks), templates, expenses: mine(expenses) });
 }
 
 // 活動頁內容（新手導覽的範例頁也用這個）
-function detailHtml(f, { records, lodgings, transports, foods, subs, checks = [], templates = [] }, banner = '') {
+function detailHtml(f, { records, lodgings, transports, foods, subs, checks = [], templates = [], expenses = [] }, banner = '') {
   const id = f.id;
   return `${banner}
     <p class="back"><a href="#/festivals">${icon('arrow-left')}活動列表</a></p>
@@ -323,7 +325,7 @@ function detailHtml(f, { records, lodgings, transports, foods, subs, checks = []
       <button data-edit="festivals" data-id="${esc(f.id)}">編輯</button>
       <button class="danger" data-del="festivals" data-id="${esc(f.id)}">刪除</button></span>
     </div>
-    ${jumpBar({ checks, subs, lodgings, transports, foods, records })}
+    ${jumpBar({ checks, subs, lodgings, transports, foods, records, expenses })}
     ${nextHtml(nextSteps(f, { lodgings, transports, checks }, today()))}
     <section class="card">
       <dl class="kv">
@@ -342,6 +344,7 @@ function detailHtml(f, { records, lodgings, transports, foods, subs, checks = []
     ${section('住房', 'lodgings', [...lodgings].sort(byDate('check_in')), id, lodgingRow, `<button data-action="find-lodging" data-id="${esc(id)}">${icon('search')}找住房</button>`)}
     ${section('交通', 'transports', [...transports].sort(byDate('depart_at')), id, transportRow, `<button data-action="find-transit" data-id="${esc(id)}">${icon('train')}查時刻表</button>`)}
     ${section('美食', 'foods', foods, id, foodRow, `<button data-action="find-food" data-id="${esc(id)}">${icon('utensils')}附近美食</button>`)}
+    ${expensesSection(f, expenses)}
     ${section('參加紀錄', 'attendances', [...records].sort(byDate('attended_date')), id, recordRow)}`;
 }
 
@@ -349,12 +352,16 @@ function detailHtml(f, { records, lodgings, transports, foods, subs, checks = []
 function viewTourDemo() {
   if (!tourActive()) { setTimeout(() => { location.hash = '#/festivals'; }); return ''; }
   const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
-  const f = { id: 'tour-demo', name: '範例：夏日音樂祭', category: 'music_fest', status: 'watching', planning: false, start_date: day(30), end_date: day(31), city: '台北市', venue: '臺北流行音樂中心', ticket_sale_date: day(5), ticket_price: 2800, budget: 8000, friends: 1 };
+  const f = { id: 'tour-demo', name: '範例：夏日音樂祭', category: 'music_fest', status: 'watching', planning: false, start_date: day(30), end_date: day(31), city: '台北市', venue: '臺北流行音樂中心', ticket_sale_date: day(5), ticket_price: 2800, budget: 8000, friends: 1, companions: '小明' };
   return detailHtml(f, {
     subs: [{ id: 'd1', festival_id: f.id, name: '見面會', kind: 'meet', start_at: `${day(30)}T19:30`, price: 300 }],
     lodgings: [{ id: 'd2', festival_id: f.id, name: '範例旅店', status: 'booked', check_in: day(30), check_out: day(31), price: 3200, address: '台北市南港區' }],
     transports: [{ id: 'd3', festival_id: f.id, direction: 'round', mode: 'hsr', status: 'idea', booking_open_date: day(2), depart_at: `${day(30)}T09:00`, from_place: '台中', to_place: '南港', price: 1400 }],
     foods: [{ id: 'd4', festival_id: f.id, name: '範例小吃', kind: 'snack', address: '台北市南港區', budget: 150 }],
+    expenses: [
+      { id: 'e1', festival_id: f.id, title: '門票', category: 'ticket', amount: 5600, payer: '我', split_among: [], spent_on: day(-20) },
+      { id: 'e2', festival_id: f.id, title: '晚餐', category: 'food', amount: 860, payer: '小明', split_among: [], spent_on: day(30) },
+    ],
     records: [{ id: 'd5', festival_id: f.id, attended_date: day(-334), rating: 5, highlights: '去年的夏日音樂祭：壓軸樂團、煙火', memo: '範例：去年下大雨，今年記得帶雨衣！' }],
     checks: [
       { id: 'c1', festival_id: f.id, text: '確認票券／電子票', done: true, sort: 0 },
@@ -383,7 +390,8 @@ function toast(html, { action, ms = 8000 } = {}) {
 }
 async function removeWithUndo(table, id) {
   const snap = await store.snapshot(table, id).catch(() => null);
-  const name = snap?.[0]?.[1]?.[0]?.name || snap?.[0]?.[1]?.[0]?.text || '';
+  const first = snap?.[0]?.[1]?.[0] || {};
+  const name = first.name || first.text || first.title || '';
   await store.remove(table, id);
   toast(`已刪除${TABLES[table]?.label || ''}${name ? `「${esc(name)}」` : ''}`, snap ? { action: {
     label: '復原',
@@ -522,9 +530,159 @@ document.addEventListener('keydown', async (e) => {
   document.querySelector(`[data-sortable] > li[data-id="${CSS.escape(id)}"] [data-drag]`)?.focus();
 });
 
+// 月曆：所有活動、售票日、訂房／取消期限、開放訂票、交通、小活動排在同一張月曆上
+const CAL_KIND = { 活動: 'main', 售票日: 'due', 訂房截止: 'due', 免費取消期限: 'due', 開放訂票: 'due', 交通: 'move', 小活動: 'sub' };
+let calDay = '';
+async function viewCalendar(ym) {
+  const t = today();
+  ym ||= t.slice(0, 7);
+  const [festivals, lodgings, transports, subs] = await Promise.all(['festivals', 'lodgings', 'transports', 'sub_events'].map((x) => store.list(x)));
+  const weeks = monthWeeks(ym);
+  const from = weeks[0][0].date; const to = weeks.at(-1)[6].date;
+  const of = (rows, f) => rows.filter((r) => r.festival_id === f.id);
+  const events = festivals.filter((f) => f.status !== 'skip').flatMap((f) => calendarEvents(f, { lodgings: of(lodgings, f), transports: of(transports, f), subs: of(subs, f) }, '0000-00-00').map((e) => ({ ...e, fid: f.id })));
+  const byDay = eventsByDay(events, from, to);
+  if (!calDay.startsWith(ym)) calDay = '';
+  const [y, m] = ym.split('-');
+  const chip = (e) => `<a class="cal-ev ${CAL_KIND[e.kind] || 'sub'}" href="#/festivals/${esc(e.fid)}" title="${esc(e.title)}">${esc(e.kind === '活動' ? e.title : `${e.kind}・${e.title.replace(/^[^：]*：/, '')}`)}</a>`;
+  const cell = (c) => {
+    const evs = byDay[c.date] || [];
+    return `<td class="${c.inMonth ? '' : 'out'} ${c.date === t ? 'today' : ''} ${c.date === calDay ? 'sel' : ''}">
+      <button type="button" class="cal-day" data-cal-day="${c.date}" aria-label="${c.date}${evs.length ? `，${evs.length} 件事` : ''}"><span>${Number(c.date.slice(8))}</span>${evs.length ? `<i class="cal-dots">${evs.slice(0, 4).map((e) => `<b class="${CAL_KIND[e.kind] || 'sub'}"></b>`).join('')}</i>` : ''}</button>
+      <div class="cal-evs">${evs.slice(0, 3).map(chip).join('')}${evs.length > 3 ? `<button type="button" class="linkish cal-more" data-cal-day="${c.date}">還有 ${evs.length - 3} 件</button>` : ''}</div></td>`;
+  };
+  // 下方清單：選了某天就列那天，沒選就列整個月
+  const days = Object.keys(byDay).filter((d) => (calDay ? d === calDay : d.startsWith(ym))).sort();
+  const agenda = days.length ? days.map((d) => `<li><h3>${d.slice(5).replace('-', '/')}（${'日一二三四五六'[new Date(`${d}T00:00:00Z`).getUTCDay()]}）${d === t ? '<span class="pill">今天</span>' : ''}</h3>
+      <ul>${byDay[d].map((e) => `<li><a href="#/festivals/${esc(e.fid)}"><span class="cal-tag ${CAL_KIND[e.kind] || 'sub'}">${esc(e.kind)}</span><span>${esc(e.title)}</span>${e.start ? `<small class="muted">${e.start.slice(11, 16)}</small>` : ''}</a></li>`).join('')}</ul></li>`).join('')
+    : `<li class="muted">${calDay ? '這天沒有安排。' : '這個月沒有安排。'}</li>`;
+  return `<div class="head"><h1>月曆</h1><span class="head-actions"><a class="button" href="#/festivals">${icon('list-checks')}列表</a></span></div>
+    <div class="cal-bar">
+      <a class="icon-btn" href="#/calendar?m=${shiftMonth(ym, -1)}" aria-label="上個月">${icon('arrow-left')}</a>
+      <h2>${y} 年 ${Number(m)} 月</h2>
+      <a class="icon-btn flip" href="#/calendar?m=${shiftMonth(ym, 1)}" aria-label="下個月">${icon('arrow-left')}</a>
+      ${ym !== t.slice(0, 7) ? `<a class="button small" href="#/calendar">今天</a>` : ''}
+      <span class="cal-legend"><span class="cal-tag main">活動</span><span class="cal-tag due">期限・售票・訂票</span><span class="cal-tag move">交通</span><span class="cal-tag sub">小活動</span></span>
+    </div>
+    <table class="cal"><thead><tr>${[...'日一二三四五六'].map((d) => `<th>${d}</th>`).join('')}</tr></thead>
+      <tbody>${weeks.map((w) => `<tr>${w.map(cell).join('')}</tr>`).join('')}</tbody></table>
+    <section class="cal-agenda"><div class="head"><h2>${calDay ? `${Number(calDay.slice(5, 7))} 月 ${Number(calDay.slice(8))} 日` : '這個月'}</h2>${calDay ? '<button type="button" class="linkish" data-cal-day="">看整個月</button>' : ''}</div><ul>${agenda}</ul></section>`;
+}
+
+// 實際花費：誰付了什麼 → 每人實際花多少、誰該給誰多少
+const money = (n) => `NT$${Math.round(Number(n) || 0).toLocaleString()}`;
+function expensesSection(f, expenses) {
+  const all = members(f, expenses);
+  const solo = all.length === 1;
+  const s = summary(f, expenses);
+  const rows = [...expenses].sort((a, b) => String(b.spent_on || '').localeCompare(String(a.spent_on || '')) || String(b.created_at || '').localeCompare(String(a.created_at || '')));
+  const splitText = (e) => { const who = (e.split_among || []).filter((n) => all.includes(n)); return !who.length || who.length === all.length ? `${all.length} 人分` : `${who.join('、')} 分`; };
+  const budget = Number(f.budget) || 0;
+  const pct = budget ? Math.min(100, Math.round((s.mine / budget) * 100)) : 0;
+  return `<section class="card" data-section="expenses" data-tour="expenses">
+    <div class="head"><h2>實際花費 ${expenses.length ? `<span class="count">${money(s.total)}</span>` : ''}</h2><span class="head-actions"><button data-action="expense-new" data-id="${esc(f.id)}">${icon('plus')}記一筆</button></span></div>
+    ${!expenses.length ? `<p class="muted empty">活動中隨手記下誰付了什麼（住宿、車資、餐費…），會自動算出每人實際花多少${solo ? '' : '、誰該給誰多少'}。${solo && !f.companions ? '跟朋友一起去的話，在活動「編輯」填同行朋友名字。' : ''}</p>` : `
+    <ul class="rows exp-rows">${rows.map((e) => `<li><div class="exp-main"><b>${esc(e.title)}</b> <span class="pill">${esc(categoryLabel(e.category))}</span>
+        <div class="muted small">${[e.spent_on, !solo && `${esc(e.payer || ME)}付・${esc(splitText(e))}`].filter(Boolean).join('・')}</div></div>
+      <span class="exp-amt">${money(e.amount)}</span>
+      <span class="actions"><button class="small" data-action="expense-edit" data-festival="${esc(f.id)}" data-id="${esc(e.id)}">編輯</button><button class="small danger" data-del="expenses" data-id="${esc(e.id)}">刪除</button></span></li>`).join('')}</ul>
+    <div class="exp-sum">
+      <p class="exp-total">${s.byCat.map(([l, v]) => `<span>${esc(l)} ${money(v)}</span>`).join('')}</p>
+      <p>我的實際花費 <b>${money(s.mine)}</b>${budget ? `／預算 ${money(budget)} <span class="bar ${s.mine > budget ? 'over' : ''}" aria-hidden="true"><i style="width:${pct}%"></i></span><span class="muted small">${s.mine > budget ? `超出 ${money(s.mine - budget)}` : `還剩 ${money(budget - s.mine)}`}</span>` : ''}</p>
+      ${solo ? '' : `<table class="exp-table"><thead><tr><th>誰</th><th>付了</th><th>應分攤</th><th>差額</th></tr></thead><tbody>${s.rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${money(r.paid)}</td><td>${money(r.owe)}</td><td class="${r.net > 0.5 ? 'pos' : r.net < -0.5 ? 'neg' : ''}">${r.net > 0.5 ? '+' : ''}${Math.abs(r.net) < 0.5 ? '0' : Math.round(r.net).toLocaleString()}</td></tr>`).join('')}</tbody></table>
+      <div class="exp-settle"><h3>結算</h3>${s.transfers.length ? `<ul>${s.transfers.map((t) => `<li><b>${esc(t.from)}</b> 給 <b>${esc(t.to)}</b> ${money(t.amount)}</li>`).join('')}</ul>` : '<p class="muted">大家都結清了。</p>'}
+        <button class="small" data-action="expense-copy" data-id="${esc(f.id)}">${icon('copy')}複製結算（貼到 LINE）</button></div>`}
+    </div>`}
+  </section>`;
+}
+
+async function openExpense(fid, id = null) {
+  const [f, list] = await Promise.all([store.get('festivals', fid), store.list('expenses')]);
+  if (!f) return;
+  const mine = list.filter((e) => e.festival_id === fid);
+  const rec = id ? mine.find((e) => e.id === id) : null;
+  let fest = f;
+  const t = today();
+  const defDate = f.start_date && t >= f.start_date && t <= (f.end_date || f.start_date) ? t : (f.start_date || t);
+  const v = rec || { title: '', amount: '', category: 'food', spent_on: defDate, payer: ME, split_among: [] };
+  const draw = (keep) => {
+    const all = members(fest, mine);
+    const split = keep?.split ?? ((v.split_among || []).length ? v.split_among : all);
+    const payer = keep?.payer ?? v.payer ?? ME;
+    $dialog.querySelector('[data-x=people]').innerHTML = all.length > 1 || keep ? `
+      <label>誰付的</label>
+      <div class="chips">${all.map((n) => `<label class="chip-radio"><input type="radio" name="payer" value="${esc(n)}" ${n === payer ? 'checked' : ''}><span>${esc(n)}</span></label>`).join('')}</div>
+      <label>誰要分 <small class="muted">（平分）</small></label>
+      <div class="chips">${all.map((n) => `<label class="chip-radio"><input type="checkbox" name="split" value="${esc(n)}" ${split.includes(n) ? 'checked' : ''}><span>${esc(n)}</span></label>`).join('')}</div>` : '';
+  };
+  $dialog.innerHTML = `<form method="dialog" class="exp-form">
+    <h2>${rec ? '編輯花費' : '記一筆花費'}</h2>
+    <p class="muted">${esc(f.name)}</p>
+    <label>項目 *<input name="title" required maxlength="100" value="${esc(v.title)}" placeholder="例如 晚餐、計程車、民宿" autocomplete="off"></label>
+    <div class="exp-grid">
+      <label>金額 *<input name="amount" type="number" inputmode="numeric" min="0" step="1" required value="${esc(v.amount ?? '')}" placeholder="NT$"></label>
+      <label>日期<input name="spent_on" type="date" value="${esc(v.spent_on || '')}"></label>
+    </div>
+    <label>類別</label>
+    <div class="chips">${CATEGORIES.map(([k, l]) => `<label class="chip-radio"><input type="radio" name="category" value="${k}" ${(v.category || 'other') === k ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
+    <div data-x="people"></div>
+    <div class="exp-add"><input data-x="new-name" maxlength="40" placeholder="加一位同行的人，例如 小明" aria-label="加一位同行的人" autocomplete="off"><button type="button" data-x="add-name">${icon('plus')}加人</button></div>
+    <p class="hint muted small">加的名字會存到活動的「同行朋友名字」，之後每筆都能選。</p>
+    <p class="error" data-x="err" hidden></p>
+    <div class="actions-bar"><button value="cancel" formnovalidate>取消</button><button value="ok" class="primary" data-x="ok">${rec ? '儲存' : '記下來'}</button></div>
+  </form>`;
+  const $form = $dialog.querySelector('form');
+  draw();
+  const state = () => ({ payer: $form.querySelector('[name=payer]:checked')?.value, split: [...$form.querySelectorAll('[name=split]:checked')].map((x) => x.value) });
+  const addName = async () => {
+    const $n = $form.querySelector('[data-x=new-name]');
+    const name = $n.value.trim();
+    if (!name) return;
+    const names = parseNames(fest.companions);
+    if (name !== ME && !names.includes(name)) {
+      const keep = state();
+      // 原本只填人數（朋友 1、朋友 2…）時，換成真的名字
+      fest = await store.save('festivals', fid, { companions: [...names, name].join('、') });
+      draw({ payer: keep.payer || ME, split: [...(keep.split.length ? keep.split.filter((n) => members(fest, mine).includes(n)) : [ME]), name] });
+    }
+    $n.value = ''; $n.focus();
+  };
+  $form.querySelector('[data-x=add-name]').onclick = addName;
+  $form.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
+    e.preventDefault();
+    if (e.target.dataset.x === 'new-name') addName(); else $form.querySelector('[data-x=ok]').click();
+  });
+  const snap = () => JSON.stringify([...new FormData($form)].map(([k, x]) => [k, String(x)]));
+  const initial = snap();
+  const discard = () => snap() === initial || confirm('還沒儲存，確定要放棄這次的修改？');
+  $dialog.oncancel = (e) => { if (!discard()) e.preventDefault(); };
+  $form.querySelector('button[value=cancel]').onclick = (e) => { if (!discard()) e.preventDefault(); };
+  $form.querySelector('[data-x=ok]').onclick = (e) => {
+    const err = $form.querySelector('[data-x=err]');
+    const all = members(fest, mine);
+    if (all.length > 1 && !state().split.length) { e.preventDefault(); err.hidden = false; err.textContent = '至少要選一個人分攤'; }
+  };
+  $dialog.returnValue = '';
+  $dialog.showModal();
+  $dialog.onclose = async () => {
+    $dialog.oncancel = null;
+    if ($dialog.returnValue !== 'ok') { render(); return; }
+    const fd = new FormData($form);
+    const all = members(fest, mine);
+    const split = fd.getAll('split');
+    await store.save('expenses', id, {
+      festival_id: fid, title: String(fd.get('title')).trim(), amount: Math.round(Number(fd.get('amount')) || 0),
+      category: fd.get('category') || 'other', spent_on: fd.get('spent_on') || null, payer: fd.get('payer') || ME,
+      split_among: !split.length || split.length === all.length ? [] : split,
+    });
+    render();
+  };
+}
+
 // 活動頁上方：跳到各區塊（手機上不用一直往下滑）
-function jumpBar({ checks, subs, lodgings, transports, foods, records }) {
-  const items = [['checklist', '清單', checks.length], ['sub_events', '小活動', subs.length], ['lodgings', '住房', lodgings.length], ['transports', '交通', transports.length], ['foods', '美食', foods.length], ['attendances', '紀錄', records.length]];
+function jumpBar({ checks, subs, lodgings, transports, foods, records, expenses = [] }) {
+  const items = [['checklist', '清單', checks.length], ['sub_events', '小活動', subs.length], ['lodgings', '住房', lodgings.length], ['transports', '交通', transports.length], ['foods', '美食', foods.length], ['expenses', '花費', expenses.length], ['attendances', '紀錄', records.length]];
   return `<nav class="jump" aria-label="跳到區塊">${items.map(([k, label, n]) => `<button type="button" class="chip" data-jump="${k}">${label}${n ? ` <span class="count">${n}</span>` : ''}</button>`).join('')}</nav>`;
 }
 // 下一步提示：越急的越前面，點一下跳到相關區塊
@@ -989,6 +1147,13 @@ async function openCalendar(fid) {
 // ---------- 事件委派 ----------
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('button');
+  if (b && 'calDay' in b.dataset) {
+    const day = b.dataset.calDay; const cur = location.hash.match(/m=(\d{4}-\d{2})/)?.[1] || today().slice(0, 7);
+    calDay = calDay === day ? '' : day;
+    if (day && !day.startsWith(cur)) location.hash = `#/calendar?m=${day.slice(0, 7)}`; // 點到灰色的上／下個月日期就換月
+    else render();
+    return;
+  }
   if (b?.dataset.jump) {
     const el = document.querySelector(`[data-section="${CSS.escape(b.dataset.jump)}"]`);
     if (el) { el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1200); }
@@ -1043,6 +1208,14 @@ document.addEventListener('click', async (e) => {
     });
   } else if (b.dataset.action === 'check-suggest') {
     openSuggestions(b.dataset.id);
+  } else if (b.dataset.action === 'expense-new') {
+    openExpense(b.dataset.id);
+  } else if (b.dataset.action === 'expense-edit') {
+    openExpense(b.dataset.festival, b.dataset.id);
+  } else if (b.dataset.action === 'expense-copy') {
+    const [f, list] = await Promise.all([store.get('festivals', b.dataset.id), store.list('expenses')]);
+    const text = settleText(f, summary(f, list.filter((e) => e.festival_id === f.id)));
+    try { await navigator.clipboard.writeText(text); toast('已複製結算，可以貼到 LINE 給朋友', { ms: 3000 }); } catch { prompt('複製下面的文字：', text); }
   } else if (b.dataset.action === 'check-done-last') {
     b.disabled = true;
     const ids = [...document.querySelectorAll(`[data-sortable="${CSS.escape(b.dataset.id)}"] > li`)];

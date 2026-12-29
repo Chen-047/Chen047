@@ -22,8 +22,19 @@ export const TABLES = {
       { key: 'ticket_price', label: '門票（每人）', type: 'number', min: 0, hint: '列入預算與匯出行程的費用分攤' },
       { key: 'budget', label: '每人預算', type: 'number', min: 0, hint: '這趟自己要花多少；活動頁會用住房、交通、門票、小活動和餐費的估算顯示預算進度' },
       { key: 'friends', label: '同行朋友人數（不含自己）', type: 'number', min: 0, max: 50, step: 1, hint: '住房、開車費用會用「自己＋朋友」平分來算每人花費' },
+      { key: 'companions', label: '同行朋友名字', type: 'text', hint: '用逗號或頓號分隔，例如 小明、阿華；記實際花費時用來選誰付錢、誰要分' },
       { key: 'reminder_note', label: '提醒備註', type: 'textarea' },
       { key: 'note', label: '備註', type: 'textarea' },
+    ],
+  },
+  expenses: {
+    label: '花費',
+    titleField: 'title',
+    fields: [
+      { key: 'festival_id', label: '活動', type: 'ref', ref: 'festivals', required: true },
+      { key: 'title', label: '項目', type: 'text', required: true },
+      { key: 'amount', label: '金額', type: 'number', min: 0, required: true },
+      { key: 'spent_on', label: '日期', type: 'date' },
     ],
   },
   attendances: {
@@ -130,7 +141,7 @@ export const TABLES = {
 
 // 刪除活動時一併刪除的子資料（對應 SQL 的 ON DELETE CASCADE）
 export const CASCADE = {
-  festivals: [['attendances', 'festival_id'], ['lodgings', 'festival_id'], ['transports', 'festival_id'], ['foods', 'festival_id'], ['sub_events', 'festival_id'], ['checklist_items', 'festival_id'], ['shares', 'festival_id']],
+  festivals: [['attendances', 'festival_id'], ['lodgings', 'festival_id'], ['transports', 'festival_id'], ['foods', 'festival_id'], ['sub_events', 'festival_id'], ['checklist_items', 'festival_id'], ['shares', 'festival_id'], ['expenses', 'festival_id']],
 };
 
 // 開車的費用拆成：油錢（price）、停車費、ETC

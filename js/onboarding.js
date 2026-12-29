@@ -20,6 +20,10 @@ const STEPS = [
     text: '按這裡新增活動，填名稱、日期、城市與場地。選「其他」類型可以自己取名；填了售票日，總覽會提醒你。活動前兩週，總覽和活動頁會顯示當地天氣預報。',
   },
   {
+    route: '#/festivals', target: 'a[href="#/calendar"]', title: '月曆',
+    text: '按這裡切換成月曆，所有活動、售票日、取消期限、開放訂票、交通和小活動排在同一張月曆上，哪個週末有空、哪天要搶票一眼就看到。點一天會列出那天的事。',
+  },
+  {
     route: 'detail', target: '[data-action="toggle-planning"]', title: '標記待規劃',
     text: '打開一個活動，按這裡就會放進「行前規劃」，要準備的活動集中在一起。',
   },
@@ -50,6 +54,10 @@ const STEPS = [
   {
     route: 'detail', target: '[data-tour="budget"]', title: '預算',
     text: '在活動的「編輯」填門票、每人預算和同行朋友人數，這裡會把住房、交通、小活動、餐費和門票加起來，顯示每人大約花多少；住房和開車由大家平分，超出預算時進度條會變紅。行前規劃也看得到。',
+  },
+  {
+    route: 'detail', target: '[data-tour="expenses"]', title: '實際花費、分帳',
+    text: '活動中按「記一筆」，記下項目、金額、誰付的、誰要分。會算出你實際花了多少、跟預算比還剩多少，以及誰該給誰多少；按「複製結算」就能貼到 LINE 給朋友。',
   },
   {
     route: 'detail', target: '[data-action="add-calendar"]', title: '加入行事曆',
