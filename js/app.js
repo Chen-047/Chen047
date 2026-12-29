@@ -591,7 +591,9 @@ function expensesSection(f, expenses) {
       <p>我的實際花費 <b>${money(s.mine)}</b>${budget ? `／預算 ${money(budget)} <span class="bar ${s.mine > budget ? 'over' : ''}" aria-hidden="true"><i style="width:${pct}%"></i></span><span class="muted small">${s.mine > budget ? `超出 ${money(s.mine - budget)}` : `還剩 ${money(budget - s.mine)}`}</span>` : ''}</p>
       ${solo ? '' : `<table class="exp-table"><thead><tr><th>誰</th><th>付了</th><th>應分攤</th><th>差額</th></tr></thead><tbody>${s.rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${money(r.paid)}</td><td>${money(r.owe)}</td><td class="${r.net > 0.5 ? 'pos' : r.net < -0.5 ? 'neg' : ''}">${r.net > 0.5 ? '+' : ''}${Math.abs(r.net) < 0.5 ? '0' : Math.round(r.net).toLocaleString()}</td></tr>`).join('')}</tbody></table>
       <div class="exp-settle"><h3>結算</h3>${s.transfers.length ? `<ul>${s.transfers.map((t) => `<li><b>${esc(t.from)}</b> 給 <b>${esc(t.to)}</b> ${money(t.amount)}</li>`).join('')}</ul>` : '<p class="muted">大家都結清了。</p>'}
-        <button class="small" data-action="expense-copy" data-id="${esc(f.id)}">${icon('copy')}複製結算（貼到 LINE）</button></div>`}
+</div>`}
+      ${solo ? '<p class="muted small">跟朋友分帳：按「記一筆」裡的「加人」，或在活動「編輯」填同行朋友名字。</p>' : ''}
+      <p><button class="small" data-action="expense-copy" data-id="${esc(f.id)}">${icon('copy')}${solo ? '複製花費明細' : '複製結算（貼到 LINE）'}</button></p>
     </div>`}
   </section>`;
 }
