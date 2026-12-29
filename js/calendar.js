@@ -79,3 +79,33 @@ export function icsFile(events, stamp = new Date()) {
   lines.push('END:VCALENDAR');
   return lines.map(fold).join('\r\n') + '\r\n';
 }
+
+// 月曆檢視：某個月的格子（星期日開頭，前後補滿整週）
+export function monthWeeks(ym) {
+  const [y, m] = ym.split('-').map(Number);
+  const first = new Date(Date.UTC(y, m - 1, 1));
+  const start = new Date(first); start.setUTCDate(1 - first.getUTCDay());
+  const weeks = [];
+  for (let w = 0; w < 6; w++) {
+    const row = [];
+    for (let d = 0; d < 7; d++) {
+      const t = new Date(start); t.setUTCDate(start.getUTCDate() + w * 7 + d);
+      row.push({ date: t.toISOString().slice(0, 10), inMonth: t.getUTCMonth() === m - 1 });
+    }
+    if (w >= 4 && !row.some((c) => c.inMonth)) break;
+    weeks.push(row);
+  }
+  return weeks;
+}
+export const shiftMonth = (ym, n) => { const [y, m] = ym.split('-').map(Number); const t = new Date(Date.UTC(y, m - 1 + n, 1)); return t.toISOString().slice(0, 7); };
+
+// 每天有哪些事：{ 'YYYY-MM-DD': [event…] }；多天的活動每一天都放
+export function eventsByDay(events, from, to) {
+  const out = {};
+  for (const e of events) {
+    const s = (e.start || e.date).slice(0, 10);
+    const end = (e.endDate || s).slice(0, 10);
+    for (let d = s < from ? from : s; d <= end && d <= to; d = nextDay(d)) (out[d] ||= []).push(e);
+  }
+  return out;
+}
