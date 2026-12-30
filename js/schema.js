@@ -1,6 +1,7 @@
 // 資料模型定義（前端唯一的「欄位真相來源」）
 // - 表單、列表、提醒日期掃描都從這裡讀取，新增欄位只要改這裡 + db/schema.sql
 // - 欄位標記 remind: true 者，為 Phase 2 推播提醒預留的關鍵日期
+// - min／max／maxlength 跟資料庫的限制一致，表單會先擋下來
 
 export const TABLES = {
   festivals: {
@@ -22,7 +23,7 @@ export const TABLES = {
       { key: 'ticket_price', label: '門票（每人）', type: 'number', min: 0, hint: '列入預算與匯出行程的費用分攤' },
       { key: 'budget', label: '每人預算', type: 'number', min: 0, hint: '這趟自己要花多少；活動頁會用住房、交通、門票、小活動和餐費的估算顯示預算進度' },
       { key: 'friends', label: '同行朋友人數（不含自己）', type: 'number', min: 0, max: 50, step: 1, hint: '住房、開車費用會用「自己＋朋友」平分來算每人花費' },
-      { key: 'companions', label: '同行朋友名字', type: 'text', hint: '用逗號或頓號分隔，例如 小明、阿華；記實際花費時用來選誰付錢、誰要分' },
+      { key: 'companions', label: '同行朋友名字', type: 'text', maxlength: 500, hint: '用逗號或頓號分隔，例如 小明、阿華；記實際花費時用來選誰付錢、誰要分' },
       { key: 'reminder_note', label: '提醒備註', type: 'textarea' },
       { key: 'note', label: '備註', type: 'textarea' },
     ],
@@ -33,7 +34,7 @@ export const TABLES = {
     fields: [
       { key: 'festival_id', label: '活動', type: 'ref', ref: 'festivals', required: true },
       { key: 'title', label: '項目', type: 'text', required: true },
-      { key: 'amount', label: '金額', type: 'number', min: 0, required: true },
+      { key: 'amount', label: '金額', type: 'number', min: 0, max: 10000000, required: true },
       { key: 'spent_on', label: '日期', type: 'date' },
     ],
   },
@@ -99,7 +100,7 @@ export const TABLES = {
     titleField: 'name',
     fields: [
       { key: 'name', label: '名稱', type: 'text', required: true, default: '我的車' },
-      { key: 'fuel_economy', label: '平均油耗（公里／公升）', type: 'number', step: '0.1', min: 0.1, required: true, hint: '建議填平常實際開出來的油耗（儀表板或加油紀錄），原廠標示通常比實際好 10–20%' },
+      { key: 'fuel_economy', label: '平均油耗（公里／公升）', type: 'number', step: '0.1', min: 0.1, max: 99.9, required: true, hint: '建議填平常實際開出來的油耗（儀表板或加油紀錄），原廠標示通常比實際好 10–20%' },
       { key: 'fuel_type', label: '油品', type: 'select', options: [['92', '92 無鉛'], ['95', '95 無鉛'], ['98', '98 無鉛'], ['diesel', '超級柴油']], default: '95' },
     ],
   },
@@ -127,7 +128,7 @@ export const TABLES = {
       { key: 'parking_fee', label: '停車費', type: 'number', showIf: { mode: ['car'] }, hint: '有填多個停車場時，填首選那個的停車費（分攤只算一次）' },
       { key: 'etc_fee', label: 'ETC 過路費', type: 'number', showIf: { mode: ['car'] }, hint: '留空會依國道里程自動試算（小型車）' },
       { key: 'freeway_km', label: '收費國道里程（公里）', type: 'number', step: '0.1', min: 0, showIf: { mode: ['car'] }, hint: '留空會用出發地／目的地自動估算；估得不準可自己填' },
-      { key: 'fuel_economy', label: '這趟的油耗（公里／公升）', type: 'number', step: '0.1', min: 0.1, showIf: { mode: ['car'] }, hint: '留空會用「設定 → 我的車」的油耗；借別人的車時再填' },
+      { key: 'fuel_economy', label: '這趟的油耗（公里／公升）', type: 'number', step: '0.1', min: 0.1, max: 99.9, showIf: { mode: ['car'] }, hint: '留空會用「設定 → 我的車」的油耗；借別人的車時再填' },
       { key: 'holiday', label: '連假', type: 'checkbox', text: '連假（單一費率：每公里 0.9 元，沒有 20 公里免費）', showIf: { mode: ['car'] }, hint: '只有高公局公告的國定假日／連假當天才適用，前一天不算' },
       { key: 'parking_place', label: '停車場', type: 'textarea', showIf: { mode: ['car'] }, hint: '怕沒位子可以填多個，一行一個（或用「、」分開）：第一個是首選，其他是備案。可先在活動或住房的「附近停車場」找好再填' },
       { key: 'status', label: '狀態', type: 'select', options: [['idea', '規劃中'], ['booked', '已訂'], ['paid', '已付款']], default: 'idea' },

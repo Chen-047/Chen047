@@ -626,7 +626,7 @@ async function openExpense(fid, id = null) {
     <p class="muted">${esc(f.name)}</p>
     <label>項目 *<input name="title" required maxlength="100" value="${esc(v.title)}" placeholder="例如 晚餐、計程車、民宿" autocomplete="off"></label>
     <div class="exp-grid">
-      <label>金額 *<input name="amount" type="number" inputmode="numeric" min="0" step="1" required value="${esc(v.amount ?? '')}" placeholder="NT$"></label>
+      <label>金額 *<input name="amount" type="number" inputmode="numeric" min="0" max="${field('expenses', 'amount').max}" step="1" required value="${esc(v.amount ?? '')}" placeholder="NT$"></label>
       <label>日期<input name="spent_on" type="date" value="${esc(v.spent_on || '')}"></label>
     </div>
     <label>類別</label>
@@ -928,7 +928,7 @@ async function openForm(table, id, preset = {}) {
       case 'multiref': return refs[f.ref].length
         ? `<div class="checks">${refs[f.ref].map((r) => `<label><input type="checkbox" name="${f.key}" value="${esc(r.id)}" ${(v || []).includes(r.id) ? 'checked' : ''}> ${esc(r.name)}</label>`).join('')}</div>`
         : '<p class="muted">沒有可選的項目</p>';
-      default: return `<input type="${f.type}" name="${f.key}" value="${esc(v)}" ${req} ${f.min != null ? `min="${f.min}"` : ''} ${f.max != null ? `max="${f.max}"` : ''} ${f.step ? `step="${f.step}"` : ''}>`;
+      default: return `<input type="${f.type}" name="${f.key}" value="${esc(v)}" ${req} ${f.min != null ? `min="${f.min}"` : ''} ${f.max != null ? `max="${f.max}"` : ''} ${f.step ? `step="${f.step}"` : ''} ${f.maxlength ? `maxlength="${f.maxlength}"` : ''}>`;
     }
   };
 
@@ -951,6 +951,17 @@ async function openForm(table, id, preset = {}) {
   });
   $form.onchange = applyShowIf;
   applyShowIf();
+  // 欄位之間的檢查：結束日不能早於開始日、每個朋友名字最多 40 個字
+  const checkFields = () => {
+    const el = $form.elements;
+    const notBefore = (a, b, msg) => el[b]?.setCustomValidity(el[a]?.value && el[b].value && el[b].value < el[a].value ? msg : '');
+    notBefore('start_date', 'end_date', '結束日不能早於開始日');
+    notBefore('check_in', 'check_out', '退房日不能早於入住日');
+    const long = parseNames(el.companions?.value).find((n) => n.length > 40);
+    el.companions?.setCustomValidity(long ? `「${long.slice(0, 10)}…」太長了，每個名字最多 40 個字` : '');
+  };
+  $form.addEventListener('input', checkFields);
+  checkFields();
   if (mapsFill) {
     const $in = $form.querySelector('[data-maps-paste]');
     const $msg = $form.querySelector('[data-maps-msg]');
