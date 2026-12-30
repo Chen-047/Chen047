@@ -143,7 +143,13 @@ async function render() {
   $app.innerHTML = '<p>找不到頁面</p>';
 }
 // 換頁（含手機按返回）時關掉還開著的視窗，免得視窗蓋在新頁面上
-window.addEventListener('hashchange', () => {
+// 表單填到一半就先問；不離開的話把網址放回去（pushState 不會再觸發 hashchange），視窗和內容都不動
+window.addEventListener('hashchange', (e) => {
+  if ($dialog.open && $dialog.dirty?.() && !confirm('還沒儲存，確定要離開？')) {
+    e.stopImmediatePropagation();
+    history.pushState(null, '', e.oldURL);
+    return;
+  }
   for (const d of document.querySelectorAll('dialog[open]')) d.close('cancel');
   render();
 });
