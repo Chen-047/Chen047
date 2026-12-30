@@ -1,6 +1,6 @@
 // 主程式：hash 路由 + 各頁面 + 共用表單
 import { store } from './store.js';
-import { TABLES, optionLabel, typeLabel, parkingUrl, driveUrl, parkingList, parkingText } from './schema.js';
+import { TABLES, optionLabel, typeLabel, parkingUrl, driveUrl, parkingList, parkingText, remindOff } from './schema.js';
 import { openExport } from './export.js';
 import { openLodgingSearch } from './lodging-search.js';
 import { openTransitSearch } from './transit-search.js';
@@ -202,12 +202,14 @@ async function viewDashboard() {
   const fName = Object.fromEntries(festivals.map((f) => [f.id, f.name]));
   const upcoming = festivals.filter((f) => f.status !== 'skip' && (f.end_date || f.start_date || '9999') >= today()).sort(byDate('start_date'));
 
-  // 關鍵日期：Phase 2 推播會用同一份邏輯（掃描 remind: true 欄位）
+  // 關鍵日期：Phase 2 推播會用同一份邏輯（掃描 remind: true 欄位）；不去的活動底下的也不列
   const keyDates = [];
+  const skipped = new Set(festivals.filter((f) => remindOff('festivals', f)).map((f) => f.id));
   for (const [table, rows] of [['festivals', festivals], ['lodgings', lodgings], ['transports', transports]]) {
     for (const r of rows) {
+      if (skipped.has(table === 'festivals' ? r.id : r.festival_id)) continue;
       for (const f of TABLES[table].fields.filter((x) => x.remind)) {
-        if (r[f.key] && r[f.key] >= today()) {
+        if (r[f.key] && r[f.key] >= today() && !remindOff(table, r, f.key)) {
           keyDates.push({ date: r[f.key], what: f.label, who: table === 'festivals' ? r.name : `${fName[r.festival_id] || ''}・${TABLES[table].label}`, fid: table === 'festivals' ? r.id : r.festival_id });
         }
       }

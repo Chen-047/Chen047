@@ -140,6 +140,14 @@ export const TABLES = {
   },
 };
 
+// 已經不用提醒的日期：「不去」的活動、已取消的住房、已訂好的交通的開放訂票日（總覽、行事曆共用）
+export function remindOff(table, r, key) {
+  if (table === 'festivals') return r.status === 'skip';
+  if (table === 'lodgings') return r.status === 'cancelled';
+  if (table === 'transports') return key === 'booking_open_date' && ['booked', 'paid'].includes(r.status);
+  return false;
+}
+
 // 刪除活動時一併刪除的子資料（對應 SQL 的 ON DELETE CASCADE）
 export const CASCADE = {
   festivals: [['attendances', 'festival_id'], ['lodgings', 'festival_id'], ['transports', 'festival_id'], ['foods', 'festival_id'], ['sub_events', 'festival_id'], ['checklist_items', 'festival_id'], ['shares', 'festival_id'], ['expenses', 'festival_id']],

@@ -1,7 +1,7 @@
 // 加入行事曆：把活動、售票日、訂房／取消期限、開放訂票、交通、小活動變成行事曆事件
 // - Google 日曆：每個事件一個「新增活動」連結（官方 render?action=TEMPLATE 網址，不需登入 API）
 // - .ics 檔：一次全部匯入，iPhone 行事曆、Outlook 都能開；期限類事件附前一天提醒
-import { TABLES, optionLabel, typeLabel } from './schema.js';
+import { TABLES, optionLabel, typeLabel, remindOff } from './schema.js';
 
 const opt = (table, key, v) => optionLabel(TABLES[table].fields.find((f) => f.key === key), v);
 const place = (...xs) => xs.map((x) => String(x || '').trim()).filter(Boolean).join(' ');
@@ -21,13 +21,13 @@ export function calendarEvents(f, { lodgings = [], transports = [], subs = [] },
     evs.push({ key: `${f.id}-main`, kind: '活動', title: f.name, date: f.start_date, endDate: f.end_date && f.end_date > f.start_date ? f.end_date : f.start_date, location: loc, details: [f.official_url && `官網：${f.official_url}`, f.note].filter(Boolean).join('\n') });
   }
   at(`${f.id}-sale`, '售票日', `售票：${f.name}`, f.ticket_sale_date, { details: f.ticket_url ? `售票頁：${f.ticket_url}` : '', alarm: true });
-  for (const r of lodgings.filter((x) => x.status !== 'cancelled')) {
+  for (const r of lodgings.filter((x) => !remindOff('lodgings', x))) {
     at(`${r.id}-book`, '訂房截止', `訂房截止：${r.name}（${f.name}）`, r.booking_deadline, { details: r.booking_url || '', alarm: true });
     at(`${r.id}-cancel`, '免費取消期限', `免費取消期限：${r.name}（${f.name}）`, r.cancel_deadline, { details: r.booking_url || '', alarm: true });
   }
   for (const r of transports) {
     const name = `${opt('transports', 'direction', r.direction)} ${typeLabel('transports', 'mode', r)}`;
-    at(`${r.id}-open`, '開放訂票', `開放訂票：${name}（${f.name}）`, r.booking_open_date, { details: r.booking_url || '', alarm: true });
+    if (!remindOff('transports', r, 'booking_open_date')) at(`${r.id}-open`, '開放訂票', `開放訂票：${name}（${f.name}）`, r.booking_open_date, { details: r.booking_url || '', alarm: true });
     const route = place(r.from_place) || place(r.to_place) ? `：${place(r.from_place) || '?'} → ${place(r.to_place) || '?'}` : '';
     at(`${r.id}-go`, '交通', `${name}${route}（${f.name}）`, r.depart_at, { location: place(r.from_place), details: r.note || '' });
   }
