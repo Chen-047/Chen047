@@ -684,10 +684,11 @@ async function openExpense(fid, id = null) {
     const ok = $form.querySelector('[data-x=ok]');
     ok.disabled = true;
     try {
+      // 一律存下勾選的名字（只有自己時就是「我」）：之後再加人，舊的花費不會被重新分攤
       await store.save('expenses', id, {
         festival_id: fid, title: String(fd.get('title')).trim(), amount: Math.round(Number(fd.get('amount')) || 0),
         category: fd.get('category') || 'other', spent_on: fd.get('spent_on') || null, payer: fd.get('payer') || ME,
-        split_among: !split.length || split.length === members(fest, mine).length ? [] : split,
+        split_among: split.length ? split : members(fest, mine),
       });
     } catch (err) { ok.disabled = false; saveFailed(err, $form); return; }
     $dialog.close('ok');
