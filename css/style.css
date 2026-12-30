@@ -550,8 +550,9 @@ body.dragging-list, body.dragging-list * { cursor: grabbing !important; }
 .exp-form label { display: block; }
 .exp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
 .exp-form .chips { margin: 4px 0 14px; }
-.chip-radio { display: inline-flex; }
-.chip-radio input { position: absolute; opacity: 0; pointer-events: none; }
+.chip-radio { display: inline-flex; position: relative; }
+/* 藏起來的選項框疊在膠囊上，不能撐寬視窗（iPhone 會左右滑到空白） */
+.chip-radio input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; pointer-events: none; }
 .chip-radio span { padding: 5px 12px; border: 1px solid var(--line-strong); border-radius: 999px; font-size: 14px; cursor: pointer; background: var(--card); }
 .chip-radio input:checked + span { background: var(--text); border-color: var(--text); color: var(--bg); }
 .chip-radio input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
