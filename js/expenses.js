@@ -8,6 +8,8 @@ export const CATEGORIES = [['lodging', '住宿'], ['transport', '交通'], ['foo
 export const categoryLabel = (v) => (CATEGORIES.find(([k]) => k === v) || CATEGORIES.at(-1))[1];
 
 export const parseNames = (s) => [...new Set(String(s || '').split(/[,，、;；\n]+/).map((x) => x.trim()).filter((x) => x && x !== ME))];
+// 同行朋友幾個人（不含自己）：填的人數和名字個數取大的，最多 50；預算、匯出行程、分享都用這個
+export const friendCount = (f) => Math.min(50, Math.max(0, Math.floor(Number(f.friends) || 0), parseNames(f.companions).length));
 
 // 這趟的成員；記帳裡出現過、但名單已刪掉的名字也算進來，金額才對得起來
 export function members(f, expenses = []) {
