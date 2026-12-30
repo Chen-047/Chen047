@@ -94,9 +94,18 @@ function readRecoveryLink() {
   return p.get('type') === 'recovery';
 }
 
+// 信裡的連結過期或已經用過時，Supabase 會帶 #error=...&error_code=otp_expired 回來：換回首頁，給一句說明
+function readLinkError() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  if (!p.get('error') && !p.get('error_code')) return '';
+  history.replaceState(null, '', location.pathname + location.search + '#/');
+  return '這個連結已經過期或用過了，請重新寄一次';
+}
+
 export const auth = {
   enabled,
   recovering: enabled && readRecoveryLink(),
+  linkError: readLinkError(),
   loginRequired: true, // 登入保護開關（存在資料庫 app_settings，讀不到時一律視為開啟）
   get user() { return session?.user || null; },
   get signedIn() { return !!session; },

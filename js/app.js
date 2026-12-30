@@ -1412,5 +1412,6 @@ initTheme();
 (async () => {
   if (auth.enabled) await auth.loadSettings();
   if (auth.signedIn && !auth.user?.email) await auth.loadUser().catch(() => {});
+  if (auth.linkError) toast(auth.linkError);
   render();
 })();
