@@ -656,7 +656,7 @@ async function openExpense(fid, id = null) {
     if (name !== ME && !names.includes(name)) {
       const keep = state();
       // 原本只填人數（朋友 1、朋友 2…）時，換成真的名字
-      fest = await store.save('festivals', fid, { companions: [...names, name].join('、') });
+      try { fest = await store.save('festivals', fid, { companions: [...names, name].join('、') }); } catch (err) { saveFailed(err, $form); return; }
       draw({ payer: keep.payer || ME, split: [...(keep.split.length ? keep.split.filter((n) => members(fest, mine).includes(n)) : [ME]), name] });
     }
     $n.value = ''; $n.focus();
