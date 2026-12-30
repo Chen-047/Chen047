@@ -1365,6 +1365,11 @@ document.addEventListener('submit', async (e) => {
   document.querySelector(`form[data-check-add="${CSS.escape(fid)}"] input`)?.focus();
 });
 
+// 備份檔檢查（本機、雲端都一樣）：認得的資料表都要是「每筆都是有 id 的資料」的陣列，有一張不對就整份不收
+const BACKUP_TABLES = [...Object.keys(TABLES), 'checklist_templates', 'shares'];
+const isRow = (r) => !!r && typeof r === 'object' && !Array.isArray(r) && typeof r.id === 'string' && r.id !== '';
+const isBackup = (d) => !!d && typeof d === 'object' && !Array.isArray(d) && Array.isArray(d.festivals)
+  && BACKUP_TABLES.every((t) => !(t in d) || (Array.isArray(d[t]) && d[t].every(isRow)));
 document.addEventListener('change', async (e) => {
   if (e.target.dataset.action !== 'import' || !e.target.files[0]) return;
   const file = e.target.files[0];
@@ -1373,7 +1378,7 @@ document.addEventListener('change', async (e) => {
   if (!confirm(msg)) return;
   try {
     const data = JSON.parse(await file.text());
-    if (!data || typeof data !== 'object' || !Array.isArray(data.festivals)) throw new Error('這不是人生紀錄的備份檔');
+    if (!isBackup(data)) throw new Error('這不是人生紀錄的備份檔');
     await store.importAll(data);
     alert('匯入完成');
   } catch (err) { alert(`匯入失敗：${err.message}`); }
