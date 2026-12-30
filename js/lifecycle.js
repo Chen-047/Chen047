@@ -24,11 +24,13 @@ function pick(table, r, n) {
   }
   return out;
 }
-// 名稱裡的年份跟著換（例如 2026 大港開唱 → 2027 大港開唱）
+// 名稱裡的年份跟著換，每個年份都移一樣多年（2026 大港開唱 → 2027 大港開唱、2026-2027 跨年 → 2027-2028 跨年）
+// 只動跟原本開始年差一年以內的四位數，其他數字不動
 export function bumpName(name, oldStart, newStart) {
   if (!oldStart || !newStart) return name;
-  const oy = oldStart.slice(0, 4); const ny = newStart.slice(0, 4);
-  return oy === ny ? name : String(name).replaceAll(oy, ny);
+  const oy = +oldStart.slice(0, 4); const delta = +newStart.slice(0, 4) - oy;
+  if (!delta) return name;
+  return String(name).replace(/(^|\D)(\d{4})(?=\D|$)/g, (m, pre, y) => (Math.abs(+y - oy) <= 1 ? pre + (+y + delta) : m));
 }
 
 export const COPY_PARTS = [
