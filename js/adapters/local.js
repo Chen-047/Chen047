@@ -27,7 +27,7 @@ export function createLocalAdapter() {
       const db = load();
       const rows = db[table] || [];
       const i = rows.findIndex((r) => r.id === id);
-      if (i < 0) throw new Error(`找不到資料 ${table}/${id}`);
+      if (i < 0) throw new Error('這筆資料已經被刪除了（可能在別的裝置刪掉）');
       rows[i] = { ...rows[i], ...patch, id, updated_at: new Date().toISOString() };
       save(db);
       return rows[i];

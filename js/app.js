@@ -635,7 +635,7 @@ async function openExpense(fid, id = null) {
     <div class="exp-add"><input data-x="new-name" maxlength="40" placeholder="加一位同行的人，例如 小明" aria-label="加一位同行的人" autocomplete="off"><button type="button" data-x="add-name">${icon('plus')}加人</button></div>
     <p class="hint muted small">加的名字會存到活動的「同行朋友名字」，之後每筆都能選。</p>
     <p class="error" data-x="err" hidden></p>
-    <div class="actions-bar"><button value="cancel" formnovalidate>取消</button><button value="ok" class="primary" data-x="ok">${rec ? '儲存' : '記下來'}</button></div>
+    <div class="actions-bar"><button type="button" value="cancel">取消</button><button value="ok" class="primary" data-x="ok">${rec ? '儲存' : '記下來'}</button></div>
   </form>`;
   const $form = $dialog.querySelector('form');
   draw();
@@ -663,7 +663,8 @@ async function openExpense(fid, id = null) {
   const initial = snap();
   const discard = () => snap() === initial || confirm('還沒儲存，確定要放棄這次的修改？');
   $dialog.oncancel = (e) => { if (!discard()) e.preventDefault(); };
-  $form.querySelector('button[value=cancel]').onclick = (e) => { if (!discard()) e.preventDefault(); };
+  $form.querySelector('button[value=cancel]').onclick = () => { if (discard()) $dialog.close('cancel'); };
+  $dialog.dirty = () => snap() !== initial;
   $form.querySelector('[data-x=ok]').onclick = (e) => {
     const err = $form.querySelector('[data-x=err]');
     const all = members(fest, mine);
@@ -671,17 +672,25 @@ async function openExpense(fid, id = null) {
   };
   $dialog.returnValue = '';
   $dialog.showModal();
-  $dialog.onclose = async () => {
-    $dialog.oncancel = null;
-    if ($dialog.returnValue !== 'ok') { render(); return; }
+  $dialog.onclose = () => {
+    $dialog.oncancel = null; $dialog.dirty = null;
+    if ($dialog.returnValue !== 'ok') render();
+  };
+  // 先存檔、存好才關視窗；存不進去就留著視窗和填的內容，顯示原因
+  $form.onsubmit = async (e) => {
+    e.preventDefault();
     const fd = new FormData($form);
-    const all = members(fest, mine);
     const split = fd.getAll('split');
-    await store.save('expenses', id, {
-      festival_id: fid, title: String(fd.get('title')).trim(), amount: Math.round(Number(fd.get('amount')) || 0),
-      category: fd.get('category') || 'other', spent_on: fd.get('spent_on') || null, payer: fd.get('payer') || ME,
-      split_among: !split.length || split.length === all.length ? [] : split,
-    });
+    const ok = $form.querySelector('[data-x=ok]');
+    ok.disabled = true;
+    try {
+      await store.save('expenses', id, {
+        festival_id: fid, title: String(fd.get('title')).trim(), amount: Math.round(Number(fd.get('amount')) || 0),
+        category: fd.get('category') || 'other', spent_on: fd.get('spent_on') || null, payer: fd.get('payer') || ME,
+        split_among: !split.length || split.length === members(fest, mine).length ? [] : split,
+      });
+    } catch (err) { ok.disabled = false; saveFailed(err, $form); return; }
+    $dialog.close('ok');
     render();
   };
 }
@@ -931,7 +940,8 @@ async function openForm(table, id, preset = {}) {
       <div class="check-add"><input data-maps-paste placeholder="在 Google 地圖按「分享」→ 複製連結，貼在這裡" aria-label="Google 地圖連結" autocomplete="off" inputmode="url"><button type="button" data-maps-fill>自動填</button></div>
       <small class="muted" data-maps-msg>會自動填好${esc(mapsFill.label)}和地址，貼上就會開始讀。</small></div>` : ''}
     ${def.fields.map((f) => `<${f.type === 'checkbox' ? 'div' : 'label'} class="field" ${f.showIf ? `data-show-if='${esc(JSON.stringify(f.showIf))}'` : ''}><span>${esc(f.label)}${f.required ? ' *' : ''}${f.remind ? ` <small class="remind">${icon('alarm')}提醒日</small>` : ''}</span>${input(f)}${f.hint ? `<small class="muted">${esc(f.hint)}</small>` : ''}</${f.type === 'checkbox' ? 'div' : 'label'}>`).join('')}
-    <div class="actions-bar"><button value="cancel" formnovalidate>取消</button><button value="ok" class="primary">儲存</button></div>
+    <p class="error" data-x="err" hidden></p>
+    <div class="actions-bar"><button type="button" value="cancel">取消</button><button value="ok" class="primary">儲存</button></div>
   </form>`;
   // 依其他欄位決定是否顯示（例如開車才有停車費、ETC）
   const $form = $dialog.querySelector('form');
@@ -964,11 +974,13 @@ async function openForm(table, id, preset = {}) {
   const initial = snap();
   const discard = () => snap() === initial || confirm('還沒儲存，確定要放棄這次的修改？');
   $dialog.oncancel = (e) => { if (!discard()) e.preventDefault(); };
-  $form.querySelector('button[value=cancel]').onclick = (e) => { if (!discard()) e.preventDefault(); };
-  $dialog.onclose = async () => {
-    $dialog.oncancel = null;
-    if ($dialog.returnValue !== 'ok') return;
-    const fd = new FormData($dialog.querySelector('form'));
+  $form.querySelector('button[value=cancel]').onclick = () => { if (discard()) $dialog.close('cancel'); };
+  $dialog.dirty = () => snap() !== initial;
+  $dialog.onclose = () => { $dialog.oncancel = null; $dialog.dirty = null; };
+  // 先存檔、存好才關視窗；存不進去就留著視窗和填的內容，顯示原因
+  $form.onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData($form);
     const values = {};
     for (const f of def.fields) {
       if (f.type === 'multiref') { values[f.key] = fd.getAll(f.key); continue; }
@@ -977,10 +989,28 @@ async function openForm(table, id, preset = {}) {
       const raw = fd.get(f.key);
       values[f.key] = raw === '' || raw == null ? null : f.type === 'number' ? Number(raw) : raw;
     }
-    const saved = await store.save(table, id, values);
+    const ok = e.submitter || $form.querySelector('button[value=ok]');
+    ok.disabled = true;
+    let saved;
+    try { saved = await store.save(table, id, values); } catch (err) { ok.disabled = false; saveFailed(err, $form); return; }
+    $dialog.close('ok');
     if (!id && table === 'festivals') location.hash = `#/festivals/${saved.id}`;
     else render();
   };
+}
+// 存檔失敗：視窗和填的內容留著，把原因寫在視窗裡；登入過期就回登入畫面（跟換頁時一樣）
+function saveFailed(err, $form) {
+  if (err.auth) {
+    Object.assign($dialog, { onclose: null, oncancel: null, dirty: null }); // 只重畫一次，登入畫面的提醒才不會被洗掉
+    $dialog.close();
+    auth.clear(); auth.loginRequired = true;
+    loginNotice = '登入已過期，剛剛填的內容沒有存到，請重新登入後再填一次';
+    render();
+    return;
+  }
+  const $err = $form.querySelector('[data-x=err]');
+  $err.hidden = false;
+  $err.textContent = `存檔失敗：${err.message}`;
 }
 
 // 自動產生清單：先列出建議和原因，勾掉不要的再加入
@@ -1100,9 +1130,10 @@ async function openCopy(fid) {
       ${COPY_PARTS.map(([t, label]) => `<label class="check-line"><input type="checkbox" name="part" value="${t}" ${count(t) ? 'checked' : 'disabled'}><span>${label}<small class="muted">${count(t)} 筆</small></span></label>`).join('')}
     </div>
     <p class="error" data-msg></p>
-    <div class="actions-bar"><span class="spacer"></span><button value="cancel" formnovalidate>取消</button><button value="ok" class="primary">${icon('copy')}複製</button></div>
+    <div class="actions-bar"><span class="spacer"></span><button type="button" value="cancel">取消</button><button value="ok" class="primary">${icon('copy')}複製</button></div>
   </form>`;
   const $form = $dialog.querySelector('form');
+  $form.querySelector('button[value=cancel]').onclick = () => $dialog.close('cancel'); // 不是送出鈕，按 Enter 才會複製
   // 改日期時，名稱裡的年份跟著換（使用者自己改過名稱就不動）
   let autoName = $form.elements.name.value;
   $form.elements.start.onchange = () => {
