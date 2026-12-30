@@ -52,6 +52,7 @@ create table attendances (
 -- 行前清單 checklist_items（每個活動的待辦／打包清單，可勾選）：見 db/014_checklist.sql（2026-12-18 新增）
 -- 我的清單範本 checklist_templates、分享行程 shares 與唯讀函式 get_shared_trip：見 db/016_templates_shares.sql（2026-12-27 新增）
 -- 實際花費 expenses 與活動的同行朋友名字 festivals.companions：見 db/017_expenses.sql（2026-12-29 新增）
+-- 健檢：分享連結不帶同行朋友名字、補 owner_id 索引：見 db/018_health_check.sql（2026-12-30）
 
 -- ========== 行前規劃：住房 ==========
 create table lodgings (

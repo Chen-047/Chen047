@@ -12,7 +12,7 @@ const opt = (table, key, v) => optionLabel(TABLES[table].fields.find((f) => f.ke
 const money = (n) => `NT$ ${Math.round(n).toLocaleString('zh-TW')}`;
 const fmtDT = (d) => (d ? d.replace('T', ' ').slice(0, 16).replace(/ 00:00$/, '') : ''); // 00:00 代表沒填時間
 const APP_VERSION = document.querySelector('meta[name=app-version]')?.content || 'dev';
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10); // 台灣日期
 
 export async function openExport(festivalId) {
   const [f, lodgingsAll, transportsAll, foodsAll, subsAll] = await Promise.all([
