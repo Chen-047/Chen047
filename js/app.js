@@ -943,10 +943,11 @@ async function openForm(table, id, preset = {}) {
     <p class="error" data-x="err" hidden></p>
     <div class="actions-bar"><button type="button" value="cancel">取消</button><button value="ok" class="primary">儲存</button></div>
   </form>`;
-  // 依其他欄位決定是否顯示（例如開車才有停車費、ETC）
+  // 依其他欄位決定是否顯示（例如開車才有停車費、ETC）；藏起來的欄位停用，填錯也不會擋住儲存
   const $form = $dialog.querySelector('form');
   const applyShowIf = () => $form.querySelectorAll('[data-show-if]').forEach((el) => {
     el.hidden = !Object.entries(JSON.parse(el.dataset.showIf)).every(([k, vals]) => vals.includes($form.elements[k]?.value));
+    el.querySelectorAll('input, select, textarea').forEach((c) => { c.disabled = el.hidden; });
   });
   $form.onchange = applyShowIf;
   applyShowIf();
