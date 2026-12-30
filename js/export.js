@@ -3,6 +3,7 @@ import { store } from './store.js';
 import { TABLES, optionLabel, typeLabel, parkingText } from './schema.js';
 import { costText, prefetchFares } from './fares.js';
 import { costItems, calcShares } from './budget.js';
+import { friendCount } from './expenses.js';
 
 const $dialog = document.getElementById('export-dialog');
 const $print = document.getElementById('print-area');
@@ -30,7 +31,7 @@ export async function openExport(festivalId) {
 
   // 費用項目：每筆可切換「平分」或「每人各付」；人數、門票預設用活動裡填的
   const items = costItems({ lodgings, transports, subs, foods });
-  const state = { friends: Math.min(50, Math.max(0, Math.floor(Number(f.friends) || 0))), ticket: Math.max(0, Number(f.ticket_price) || 0), items };
+  const state = { friends: friendCount(f), ticket: Math.max(0, Number(f.ticket_price) || 0), items };
 
   $dialog.innerHTML = `
     <div class="export-wrap">

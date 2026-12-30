@@ -1,6 +1,6 @@
 // 實際花費與分帳：活動中記下誰付了什麼，算出每人實際花多少、誰該給誰多少
 // - 同行的人：「我」＋活動填的朋友名字；沒填名字就用「朋友 1、朋友 2…」（依同行朋友人數）
-// - 每筆花費由「誰要分」的人平分；沒勾就是全部人
+// - 每筆花費由「誰要分」的人平分；存的是當時勾選的名字，舊資料存空的代表現在全部人
 // - 結算用最少筆數：欠最多的先給借出最多的
 
 export const ME = '我';
@@ -8,6 +8,8 @@ export const CATEGORIES = [['lodging', '住宿'], ['transport', '交通'], ['foo
 export const categoryLabel = (v) => (CATEGORIES.find(([k]) => k === v) || CATEGORIES.at(-1))[1];
 
 export const parseNames = (s) => [...new Set(String(s || '').split(/[,，、;；\n]+/).map((x) => x.trim()).filter((x) => x && x !== ME))];
+// 同行朋友幾個人（不含自己）：填的人數和名字個數取大的，最多 50；預算、匯出行程、分享都用這個
+export const friendCount = (f) => Math.min(50, Math.max(0, Math.floor(Number(f.friends) || 0), parseNames(f.companions).length));
 
 // 這趟的成員；記帳裡出現過、但名單已刪掉的名字也算進來，金額才對得起來
 export function members(f, expenses = []) {

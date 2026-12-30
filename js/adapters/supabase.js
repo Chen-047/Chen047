@@ -5,6 +5,8 @@
 // 備份／還原的資料表，父表在前（還原時要先有活動）
 const BACKUP_TABLES = ['festivals', 'vehicles', 'checklist_templates', 'lodgings', 'transports', 'sub_events', 'foods', 'attendances', 'checklist_items', 'expenses'];
 
+const GONE = '這筆資料已經被刪除了（可能在別的裝置刪掉）';  // 跟 local.js 的訊息一樣
+
 export function createSupabaseAdapter({ url, anonKey, auth }) {
   if (!url || !anonKey) throw new Error('請在 js/config.js 填入 Supabase url 與 anonKey');
   const base = `${url.replace(/\/$/, '')}/rest/v1`;
@@ -36,7 +38,12 @@ export function createSupabaseAdapter({ url, anonKey, auth }) {
     list: (t) => req(`${t}?select=*`),
     get: async (t, id) => (await req(`${t}?id=${eq(id)}&select=*`))[0] || null,
     create: async (t, row) => (await req(t, { method: 'POST', body: row, prefer: 'return=representation' }))[0],
-    update: async (t, id, patch) => (await req(`${t}?id=${eq(id)}`, { method: 'PATCH', body: patch, prefer: 'return=representation' }))[0],
+    // 沒有任何一筆被改到，代表這筆已經不在了
+    update: async (t, id, patch) => {
+      const row = (await req(`${t}?id=${eq(id)}`, { method: 'PATCH', body: patch, prefer: 'return=representation' }))?.[0];
+      if (!row) throw new Error(GONE);
+      return row;
+    },
     remove: (t, id) => req(`${t}?id=${eq(id)}`, { method: 'DELETE' }),
     removeWhere: (t, k, v) => req(`${t}?${k}=${eq(v)}`, { method: 'DELETE' }),
     // 備份：把每張表讀出來存成一個 JSON（跟本機版格式相同：{ 表名: [資料...] }）

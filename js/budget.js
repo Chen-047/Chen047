@@ -1,6 +1,7 @@
 // 費用項目與預算：匯出行程的費用分攤和活動頁的預算進度條共用同一套算法
 import { TABLES, optionLabel, typeLabel } from './schema.js';
 import { costParts } from './fares.js';
+import { friendCount } from './expenses.js';
 
 // 交通方式預設：自己開車、其他 → 大家平分；買票的 → 每人各付
 export const SHARED_MODES = ['car', 'other'];
@@ -41,12 +42,10 @@ export function calcShares({ friends = 0, ticket = 0, items = [] }) {
   };
 }
 
-const int = (v) => Math.max(0, Math.floor(Number(v) || 0));
-
 // 預算進度：每人估算花費 vs 每人預算；missing = 還沒填費用的住房／交通筆數
 export function budgetStatus(f, data) {
   const items = costItems(data);
-  const c = calcShares({ friends: Math.min(50, int(f.friends)), ticket: Math.max(0, Number(f.ticket_price) || 0), items });
+  const c = calcShares({ friends: friendCount(f), ticket: Math.max(0, Number(f.ticket_price) || 0), items });
   const budget = Number(f.budget) > 0 ? Number(f.budget) : 0;
   const spent = Math.round(c.perPerson);
   return {

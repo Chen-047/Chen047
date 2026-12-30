@@ -1,6 +1,6 @@
 // 主程式：hash 路由 + 各頁面 + 共用表單
 import { store } from './store.js';
-import { TABLES, optionLabel, typeLabel, parkingUrl, driveUrl, parkingList, parkingText } from './schema.js';
+import { TABLES, optionLabel, typeLabel, parkingUrl, driveUrl, parkingList, parkingText, remindOff } from './schema.js';
 import { openExport } from './export.js';
 import { openLodgingSearch } from './lodging-search.js';
 import { openTransitSearch } from './transit-search.js';
@@ -143,7 +143,13 @@ async function render() {
   $app.innerHTML = '<p>找不到頁面</p>';
 }
 // 換頁（含手機按返回）時關掉還開著的視窗，免得視窗蓋在新頁面上
-window.addEventListener('hashchange', () => {
+// 表單填到一半就先問；不離開的話把網址放回去（pushState 不會再觸發 hashchange），視窗和內容都不動
+window.addEventListener('hashchange', (e) => {
+  if ($dialog.open && $dialog.dirty?.() && !confirm('還沒儲存，確定要離開？')) {
+    e.stopImmediatePropagation();
+    history.pushState(null, '', e.oldURL);
+    return;
+  }
   for (const d of document.querySelectorAll('dialog[open]')) d.close('cancel');
   render();
 });
@@ -202,12 +208,14 @@ async function viewDashboard() {
   const fName = Object.fromEntries(festivals.map((f) => [f.id, f.name]));
   const upcoming = festivals.filter((f) => f.status !== 'skip' && (f.end_date || f.start_date || '9999') >= today()).sort(byDate('start_date'));
 
-  // 關鍵日期：Phase 2 推播會用同一份邏輯（掃描 remind: true 欄位）
+  // 關鍵日期：Phase 2 推播會用同一份邏輯（掃描 remind: true 欄位）；不去的活動底下的也不列
   const keyDates = [];
+  const skipped = new Set(festivals.filter((f) => remindOff('festivals', f)).map((f) => f.id));
   for (const [table, rows] of [['festivals', festivals], ['lodgings', lodgings], ['transports', transports]]) {
     for (const r of rows) {
+      if (skipped.has(table === 'festivals' ? r.id : r.festival_id)) continue;
       for (const f of TABLES[table].fields.filter((x) => x.remind)) {
-        if (r[f.key] && r[f.key] >= today()) {
+        if (r[f.key] && r[f.key] >= today() && !remindOff(table, r, f.key)) {
           keyDates.push({ date: r[f.key], what: f.label, who: table === 'festivals' ? r.name : `${fName[r.festival_id] || ''}・${TABLES[table].label}`, fid: table === 'festivals' ? r.id : r.festival_id });
         }
       }
@@ -626,7 +634,7 @@ async function openExpense(fid, id = null) {
     <p class="muted">${esc(f.name)}</p>
     <label>項目 *<input name="title" required maxlength="100" value="${esc(v.title)}" placeholder="例如 晚餐、計程車、民宿" autocomplete="off"></label>
     <div class="exp-grid">
-      <label>金額 *<input name="amount" type="number" inputmode="numeric" min="0" step="1" required value="${esc(v.amount ?? '')}" placeholder="NT$"></label>
+      <label>金額 *<input name="amount" type="number" inputmode="numeric" min="0" max="${field('expenses', 'amount').max}" step="1" required value="${esc(v.amount ?? '')}" placeholder="NT$"></label>
       <label>日期<input name="spent_on" type="date" value="${esc(v.spent_on || '')}"></label>
     </div>
     <label>類別</label>
@@ -635,7 +643,7 @@ async function openExpense(fid, id = null) {
     <div class="exp-add"><input data-x="new-name" maxlength="40" placeholder="加一位同行的人，例如 小明" aria-label="加一位同行的人" autocomplete="off"><button type="button" data-x="add-name">${icon('plus')}加人</button></div>
     <p class="hint muted small">加的名字會存到活動的「同行朋友名字」，之後每筆都能選。</p>
     <p class="error" data-x="err" hidden></p>
-    <div class="actions-bar"><button value="cancel" formnovalidate>取消</button><button value="ok" class="primary" data-x="ok">${rec ? '儲存' : '記下來'}</button></div>
+    <div class="actions-bar"><button type="button" value="cancel">取消</button><button value="ok" class="primary" data-x="ok">${rec ? '儲存' : '記下來'}</button></div>
   </form>`;
   const $form = $dialog.querySelector('form');
   draw();
@@ -663,7 +671,8 @@ async function openExpense(fid, id = null) {
   const initial = snap();
   const discard = () => snap() === initial || confirm('還沒儲存，確定要放棄這次的修改？');
   $dialog.oncancel = (e) => { if (!discard()) e.preventDefault(); };
-  $form.querySelector('button[value=cancel]').onclick = (e) => { if (!discard()) e.preventDefault(); };
+  $form.querySelector('button[value=cancel]').onclick = () => { if (discard()) $dialog.close('cancel'); };
+  $dialog.dirty = () => snap() !== initial;
   $form.querySelector('[data-x=ok]').onclick = (e) => {
     const err = $form.querySelector('[data-x=err]');
     const all = members(fest, mine);
@@ -671,17 +680,26 @@ async function openExpense(fid, id = null) {
   };
   $dialog.returnValue = '';
   $dialog.showModal();
-  $dialog.onclose = async () => {
-    $dialog.oncancel = null;
-    if ($dialog.returnValue !== 'ok') { render(); return; }
+  $dialog.onclose = () => {
+    $dialog.oncancel = null; $dialog.dirty = null;
+    if ($dialog.returnValue !== 'ok') render();
+  };
+  // 先存檔、存好才關視窗；存不進去就留著視窗和填的內容，顯示原因
+  $form.onsubmit = async (e) => {
+    e.preventDefault();
     const fd = new FormData($form);
-    const all = members(fest, mine);
     const split = fd.getAll('split');
-    await store.save('expenses', id, {
-      festival_id: fid, title: String(fd.get('title')).trim(), amount: Math.round(Number(fd.get('amount')) || 0),
-      category: fd.get('category') || 'other', spent_on: fd.get('spent_on') || null, payer: fd.get('payer') || ME,
-      split_among: !split.length || split.length === all.length ? [] : split,
-    });
+    const ok = $form.querySelector('[data-x=ok]');
+    ok.disabled = true;
+    try {
+      // 一律存下勾選的名字（只有自己時就是「我」）：之後再加人，舊的花費不會被重新分攤
+      await store.save('expenses', id, {
+        festival_id: fid, title: String(fd.get('title')).trim(), amount: Math.round(Number(fd.get('amount')) || 0),
+        category: fd.get('category') || 'other', spent_on: fd.get('spent_on') || null, payer: fd.get('payer') || ME,
+        split_among: split.length ? split : members(fest, mine),
+      });
+    } catch (err) { ok.disabled = false; saveFailed(err, $form); return; }
+    $dialog.close('ok');
     render();
   };
 }
@@ -919,7 +937,7 @@ async function openForm(table, id, preset = {}) {
       case 'multiref': return refs[f.ref].length
         ? `<div class="checks">${refs[f.ref].map((r) => `<label><input type="checkbox" name="${f.key}" value="${esc(r.id)}" ${(v || []).includes(r.id) ? 'checked' : ''}> ${esc(r.name)}</label>`).join('')}</div>`
         : '<p class="muted">沒有可選的項目</p>';
-      default: return `<input type="${f.type}" name="${f.key}" value="${esc(v)}" ${req} ${f.min != null ? `min="${f.min}"` : ''} ${f.max != null ? `max="${f.max}"` : ''} ${f.step ? `step="${f.step}"` : ''}>`;
+      default: return `<input type="${f.type}" name="${f.key}" value="${esc(v)}" ${req} ${f.min != null ? `min="${f.min}"` : ''} ${f.max != null ? `max="${f.max}"` : ''} ${f.step ? `step="${f.step}"` : ''} ${f.maxlength ? `maxlength="${f.maxlength}"` : ''}>`;
     }
   };
 
@@ -931,15 +949,28 @@ async function openForm(table, id, preset = {}) {
       <div class="check-add"><input data-maps-paste placeholder="在 Google 地圖按「分享」→ 複製連結，貼在這裡" aria-label="Google 地圖連結" autocomplete="off" inputmode="url"><button type="button" data-maps-fill>自動填</button></div>
       <small class="muted" data-maps-msg>會自動填好${esc(mapsFill.label)}和地址，貼上就會開始讀。</small></div>` : ''}
     ${def.fields.map((f) => `<${f.type === 'checkbox' ? 'div' : 'label'} class="field" ${f.showIf ? `data-show-if='${esc(JSON.stringify(f.showIf))}'` : ''}><span>${esc(f.label)}${f.required ? ' *' : ''}${f.remind ? ` <small class="remind">${icon('alarm')}提醒日</small>` : ''}</span>${input(f)}${f.hint ? `<small class="muted">${esc(f.hint)}</small>` : ''}</${f.type === 'checkbox' ? 'div' : 'label'}>`).join('')}
-    <div class="actions-bar"><button value="cancel" formnovalidate>取消</button><button value="ok" class="primary">儲存</button></div>
+    <p class="error" data-x="err" hidden></p>
+    <div class="actions-bar"><button type="button" value="cancel">取消</button><button value="ok" class="primary">儲存</button></div>
   </form>`;
-  // 依其他欄位決定是否顯示（例如開車才有停車費、ETC）
+  // 依其他欄位決定是否顯示（例如開車才有停車費、ETC）；藏起來的欄位停用，填錯也不會擋住儲存
   const $form = $dialog.querySelector('form');
   const applyShowIf = () => $form.querySelectorAll('[data-show-if]').forEach((el) => {
     el.hidden = !Object.entries(JSON.parse(el.dataset.showIf)).every(([k, vals]) => vals.includes($form.elements[k]?.value));
+    el.querySelectorAll('input, select, textarea').forEach((c) => { c.disabled = el.hidden; });
   });
   $form.onchange = applyShowIf;
   applyShowIf();
+  // 欄位之間的檢查：結束日不能早於開始日、每個朋友名字最多 40 個字
+  const checkFields = () => {
+    const el = $form.elements;
+    const notBefore = (a, b, msg) => el[b]?.setCustomValidity(el[a]?.value && el[b].value && el[b].value < el[a].value ? msg : '');
+    notBefore('start_date', 'end_date', '結束日不能早於開始日');
+    notBefore('check_in', 'check_out', '退房日不能早於入住日');
+    const long = parseNames(el.companions?.value).find((n) => n.length > 40);
+    el.companions?.setCustomValidity(long ? `「${long.slice(0, 10)}…」太長了，每個名字最多 40 個字` : '');
+  };
+  $form.addEventListener('input', checkFields);
+  checkFields();
   if (mapsFill) {
     const $in = $form.querySelector('[data-maps-paste]');
     const $msg = $form.querySelector('[data-maps-msg]');
@@ -964,11 +995,13 @@ async function openForm(table, id, preset = {}) {
   const initial = snap();
   const discard = () => snap() === initial || confirm('還沒儲存，確定要放棄這次的修改？');
   $dialog.oncancel = (e) => { if (!discard()) e.preventDefault(); };
-  $form.querySelector('button[value=cancel]').onclick = (e) => { if (!discard()) e.preventDefault(); };
-  $dialog.onclose = async () => {
-    $dialog.oncancel = null;
-    if ($dialog.returnValue !== 'ok') return;
-    const fd = new FormData($dialog.querySelector('form'));
+  $form.querySelector('button[value=cancel]').onclick = () => { if (discard()) $dialog.close('cancel'); };
+  $dialog.dirty = () => snap() !== initial;
+  $dialog.onclose = () => { $dialog.oncancel = null; $dialog.dirty = null; };
+  // 先存檔、存好才關視窗；存不進去就留著視窗和填的內容，顯示原因
+  $form.onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData($form);
     const values = {};
     for (const f of def.fields) {
       if (f.type === 'multiref') { values[f.key] = fd.getAll(f.key); continue; }
@@ -977,10 +1010,28 @@ async function openForm(table, id, preset = {}) {
       const raw = fd.get(f.key);
       values[f.key] = raw === '' || raw == null ? null : f.type === 'number' ? Number(raw) : raw;
     }
-    const saved = await store.save(table, id, values);
+    const ok = e.submitter || $form.querySelector('button[value=ok]');
+    ok.disabled = true;
+    let saved;
+    try { saved = await store.save(table, id, values); } catch (err) { ok.disabled = false; saveFailed(err, $form); return; }
+    $dialog.close('ok');
     if (!id && table === 'festivals') location.hash = `#/festivals/${saved.id}`;
     else render();
   };
+}
+// 存檔失敗：視窗和填的內容留著，把原因寫在視窗裡；登入過期就回登入畫面（跟換頁時一樣）
+function saveFailed(err, $form) {
+  if (err.auth) {
+    Object.assign($dialog, { onclose: null, oncancel: null, dirty: null }); // 只重畫一次，登入畫面的提醒才不會被洗掉
+    $dialog.close();
+    auth.clear(); auth.loginRequired = true;
+    loginNotice = '登入已過期，剛剛填的內容沒有存到，請重新登入後再填一次';
+    render();
+    return;
+  }
+  const $err = $form.querySelector('[data-x=err]');
+  $err.hidden = false;
+  $err.textContent = `存檔失敗：${err.message}`;
 }
 
 // 自動產生清單：先列出建議和原因，勾掉不要的再加入
@@ -1100,9 +1151,10 @@ async function openCopy(fid) {
       ${COPY_PARTS.map(([t, label]) => `<label class="check-line"><input type="checkbox" name="part" value="${t}" ${count(t) ? 'checked' : 'disabled'}><span>${label}<small class="muted">${count(t)} 筆</small></span></label>`).join('')}
     </div>
     <p class="error" data-msg></p>
-    <div class="actions-bar"><span class="spacer"></span><button value="cancel" formnovalidate>取消</button><button value="ok" class="primary">${icon('copy')}複製</button></div>
+    <div class="actions-bar"><span class="spacer"></span><button type="button" value="cancel">取消</button><button value="ok" class="primary">${icon('copy')}複製</button></div>
   </form>`;
   const $form = $dialog.querySelector('form');
+  $form.querySelector('button[value=cancel]').onclick = () => $dialog.close('cancel'); // 不是送出鈕，按 Enter 才會複製
   // 改日期時，名稱裡的年份跟著換（使用者自己改過名稱就不動）
   let autoName = $form.elements.name.value;
   $form.elements.start.onchange = () => {
@@ -1313,6 +1365,11 @@ document.addEventListener('submit', async (e) => {
   document.querySelector(`form[data-check-add="${CSS.escape(fid)}"] input`)?.focus();
 });
 
+// 備份檔檢查（本機、雲端都一樣）：認得的資料表都要是「每筆都是有 id 的資料」的陣列，有一張不對就整份不收
+const BACKUP_TABLES = [...Object.keys(TABLES), 'checklist_templates', 'shares'];
+const isRow = (r) => !!r && typeof r === 'object' && !Array.isArray(r) && typeof r.id === 'string' && r.id !== '';
+const isBackup = (d) => !!d && typeof d === 'object' && !Array.isArray(d) && Array.isArray(d.festivals)
+  && BACKUP_TABLES.every((t) => !(t in d) || (Array.isArray(d[t]) && d[t].every(isRow)));
 document.addEventListener('change', async (e) => {
   if (e.target.dataset.action !== 'import' || !e.target.files[0]) return;
   const file = e.target.files[0];
@@ -1321,7 +1378,7 @@ document.addEventListener('change', async (e) => {
   if (!confirm(msg)) return;
   try {
     const data = JSON.parse(await file.text());
-    if (!data || typeof data !== 'object' || !Array.isArray(data.festivals)) throw new Error('這不是人生紀錄的備份檔');
+    if (!isBackup(data)) throw new Error('這不是人生紀錄的備份檔');
     await store.importAll(data);
     alert('匯入完成');
   } catch (err) { alert(`匯入失敗：${err.message}`); }
@@ -1355,5 +1412,6 @@ initTheme();
 (async () => {
   if (auth.enabled) await auth.loadSettings();
   if (auth.signedIn && !auth.user?.email) await auth.loadUser().catch(() => {});
+  if (auth.linkError) toast(auth.linkError);
   render();
 })();

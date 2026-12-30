@@ -5,6 +5,7 @@ import { CONFIG } from './config.js';
 import { store } from './store.js';
 import { card } from './export.js';
 import { costItems } from './budget.js';
+import { friendCount } from './expenses.js';
 import { prefetchFares } from './fares.js';
 import { icon } from './icons.js';
 
@@ -86,7 +87,7 @@ export async function viewShare(token, rerender) {
   // 台鐵／捷運票價、開車油錢在背景試算，查到後重畫
   prefetchFares(transports, f.city).then((changed) => { if (changed) rerender(); }).catch(() => {});
   const items = costItems({ lodgings, transports, subs, foods: trip.foods });
-  const state = { friends: Math.min(50, Math.max(0, Math.floor(Number(f.friends) || 0))), ticket: Math.max(0, Number(f.ticket_price) || 0), items };
+  const state = { friends: friendCount(f), ticket: Math.max(0, Number(f.ticket_price) || 0), items };
   return `<div class="share-view">
     <p class="notice">${icon('share')}這是朋友分享給你的行程（唯讀），主人修改後重新整理就會看到最新內容。</p>
     <div class="export-preview">${card(f, lodgings, transports, state, subs)}</div>
