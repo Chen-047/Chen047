@@ -142,7 +142,11 @@ async function render() {
   }
   $app.innerHTML = '<p>找不到頁面</p>';
 }
-window.addEventListener('hashchange', render);
+// 換頁（含手機按返回）時關掉還開著的視窗，免得視窗蓋在新頁面上
+window.addEventListener('hashchange', () => {
+  for (const d of document.querySelectorAll('dialog[open]')) d.close('cancel');
+  render();
+});
 
 // ---------- 頁面：登入 ----------
 let loginNotice = '';
@@ -1332,7 +1336,12 @@ async function showOnboarding() {
   openOnboarding({
     hasData: all.length > 0,
     detailHash: '#/tour-demo',
-    onNewFestival: () => { location.hash = '#/festivals'; openForm('festivals', null); },
+    onNewFestival: () => {
+      // 先換頁、換好再開表單（換頁時會關掉開著的視窗）
+      if (location.hash === '#/festivals') return openForm('festivals', null);
+      addEventListener('hashchange', () => openForm('festivals', null), { once: true });
+      location.hash = '#/festivals';
+    },
   });
 }
 document.getElementById('help-btn').addEventListener('click', showOnboarding);
