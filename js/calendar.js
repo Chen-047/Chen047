@@ -13,7 +13,7 @@ const addMin = (dt, m) => { const t = new Date(`${dt.slice(0, 16)}:00Z`); t.setU
 const local = (dt) => `${ymd(dt)}T${dt.slice(11, 13)}${dt.slice(14, 16)}00`;
 
 // 每個事件：{ key, kind, title, date（整天）或 start/end（台灣時間）, location, details, alarm }
-export function calendarEvents(f, { lodgings = [], transports = [], subs = [] }, today = new Date().toISOString().slice(0, 10)) {
+export function calendarEvents(f, { lodgings = [], transports = [], subs = [] }, today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10)) {
   const evs = [];
   const at = (key, kind, title, d, extra = {}) => { if (d) evs.push({ key, kind, title, ...(hasTime(d) ? { start: d.slice(0, 16), end: addMin(d, extra.minutes || 60) } : { date: d.slice(0, 10) }), ...extra }); };
   const loc = place(f.city, f.venue);

@@ -29,7 +29,7 @@ const $banner = document.getElementById('banner');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const field = (table, key) => TABLES[table].fields.find((f) => f.key === key);
 const opt = (table, key, v) => optionLabel(field(table, key), v);
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10); // 台灣日期
 const fmtDate = (d) => (d ? d.replace('T', ' ').slice(0, 16).replace(/ 00:00$/, '') : '—'); // 00:00 代表沒填時間
 const byDate = (k) => (a, b) => (a[k] || '9999').localeCompare(b[k] || '9999');
 const parkingLink = (place) => (place ? `<a class="parking" href="${esc(parkingUrl(place))}" target="_blank" rel="noopener">${icon('parking')}附近停車場</a>` : '');
@@ -351,7 +351,7 @@ function detailHtml(f, { records, lodgings, transports, foods, subs, checks = []
 // 新手導覽用的範例活動頁：只在畫面上顯示，不會存進資料庫；導覽結束後進來就回活動列表
 function viewTourDemo() {
   if (!tourActive()) { setTimeout(() => { location.hash = '#/festivals'; }); return ''; }
-  const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+  const day = (n) => new Date(Date.now() + 8 * 3600 * 1000 + n * 86400000).toISOString().slice(0, 10);
   const f = { id: 'tour-demo', name: '範例：夏日音樂祭', category: 'music_fest', status: 'watching', planning: false, start_date: day(30), end_date: day(31), city: '台北市', venue: '臺北流行音樂中心', ticket_sale_date: day(5), ticket_price: 2800, budget: 8000, friends: 1, companions: '小明' };
   return detailHtml(f, {
     subs: [{ id: 'd1', festival_id: f.id, name: '見面會', kind: 'meet', start_at: `${day(30)}T19:30`, price: 300 }],
@@ -885,7 +885,7 @@ async function viewSettings() {
     </section>` : ''}
     <section class="card">
       <p>目前資料儲存位置：<b>${store.backend === 'local' ? '此瀏覽器（localStorage）' : 'Supabase 雲端'}</b></p>
-      ${store.backend === 'local' ? '<p class="muted">雛型階段資料只存在這台裝置的瀏覽器，清除瀏覽資料會遺失，請定期匯出備份。M2 串接 Supabase 後即可跨裝置同步。</p>' : ''}
+      ${store.backend === 'local' ? '<p class="muted">資料只存在這台裝置的瀏覽器，清除瀏覽資料會遺失，請定期匯出備份。</p>' : '<p class="muted">資料存在雲端，換手機、換電腦都看得到。想多一份保險，可以偶爾匯出備份檔。</p>'}
       <button data-action="export">匯出 JSON</button>
       <label class="button">匯入 JSON<input type="file" accept="application/json" data-action="import" hidden></label>
     </section>
@@ -1251,9 +1251,12 @@ document.addEventListener('click', async (e) => {
     dismissRecap(b.dataset.id);
     render();
   } else if (b.dataset.action === 'export') {
-    const blob = new Blob([JSON.stringify(await store.exportAll(), null, 2)], { type: 'application/json' });
-    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `music-fest-backup-${today()}.json` });
-    a.click();
+    try {
+      const blob = new Blob([JSON.stringify(await store.exportAll(), null, 2)], { type: 'application/json' });
+      const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `人生紀錄-備份-${today()}.json` });
+      a.click();
+      toast('已下載備份檔，請存到安全的地方');
+    } catch (err) { alert(`匯出失敗：${err.message}`); }
   }
 });
 // 登入、改密碼表單
@@ -1308,9 +1311,16 @@ document.addEventListener('submit', async (e) => {
 
 document.addEventListener('change', async (e) => {
   if (e.target.dataset.action !== 'import' || !e.target.files[0]) return;
-  if (!confirm('匯入會覆蓋目前所有資料，確定？')) return;
-  await store.importAll(JSON.parse(await e.target.files[0].text()));
-  alert('匯入完成');
+  const file = e.target.files[0];
+  e.target.value = '';
+  const msg = store.backend === 'local' ? '匯入會覆蓋目前所有資料，確定？' : '匯入會把備份裡的資料放回去：同一筆會被備份蓋過，其他資料不會刪掉。確定？';
+  if (!confirm(msg)) return;
+  try {
+    const data = JSON.parse(await file.text());
+    if (!data || typeof data !== 'object' || !Array.isArray(data.festivals)) throw new Error('這不是人生紀錄的備份檔');
+    await store.importAll(data);
+    alert('匯入完成');
+  } catch (err) { alert(`匯入失敗：${err.message}`); }
   render();
 });
 
