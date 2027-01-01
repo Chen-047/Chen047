@@ -25,7 +25,7 @@ const STEPS = [
   },
   {
     route: 'detail', target: '[data-action="toggle-planning"]', title: '標記待規劃',
-    text: '打開一個活動，按這裡就會放進「行前規劃」，要準備的活動集中在一起。',
+    text: '打開一個活動，按這裡就會放進「行前規劃」，要準備的活動集中在一起。標記之後這裡會多一個「完成活動」，去完了按它就會改成已參加、移出規劃中。',
   },
   {
     route: 'detail', target: '.jump', title: '快速跳轉、下一步',

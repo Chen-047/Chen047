@@ -323,6 +323,9 @@ async function viewFestivalDetail(id) {
 }
 
 // 活動頁內容（新手導覽的範例頁也用這個）
+// 完成活動：規劃中的活動一鍵改成「已參加」並移出規劃中，下方可以復原
+const canFinish = (f) => f.planning && !['done', 'skip'].includes(f.status);
+const finishBtn = (f, cls = '') => `<button class="${cls}" data-action="finish-festival" data-id="${esc(f.id)}">${icon('circle-check')}完成活動</button>`;
 function detailHtml(f, { records, lodgings, transports, foods, subs, checks = [], templates = [], expenses = [] }, banner = '') {
   const id = f.id;
   return `${banner}
@@ -330,7 +333,7 @@ function detailHtml(f, { records, lodgings, transports, foods, subs, checks = []
     <div class="head detail-head">
       <div><h1>${esc(f.name)}</h1>
         <p class="tile-meta"><span class="pill s-${esc(f.status)}">${esc(opt('festivals', 'status', f.status))}</span>${planMark(f)}</p></div>
-      <span class="head-actions"><button data-action="toggle-planning" data-id="${esc(f.id)}" data-on="${f.planning ? '1' : ''}" class="${f.planning ? 'plan-on' : ''}">${icon('pin')}${f.planning ? '取消規劃' : '標記待規劃'}</button>
+      <span class="head-actions">${canFinish(f) ? finishBtn(f) : ''}<button data-action="toggle-planning" data-id="${esc(f.id)}" data-on="${f.planning ? '1' : ''}" class="${f.planning ? 'plan-on' : ''}">${icon('pin')}${f.planning ? '取消規劃' : '標記待規劃'}</button>
       <button class="primary" data-action="export-trip" data-id="${esc(f.id)}">${icon('share')}匯出行程</button>
       <button data-action="add-calendar" data-id="${esc(f.id)}">${icon('calendar')}加入行事曆</button>
       <button data-action="copy-festival" data-id="${esc(f.id)}">${icon('copy')}複製活動</button>
@@ -824,6 +827,7 @@ async function viewPlans() {
           <p class="plan-status"><span>住房 ${st(L, '候選中')}<span class="muted">${L.length} 筆</span></span><span>交通 ${st(T, '規劃中')}<span class="muted">${T.length} 筆</span></span>${checkProgress(checks.filter((c) => c.festival_id === f.id))}${budgetHtml(f, { lodgings: L, transports: T, subs: subs.filter((r) => r.festival_id === f.id), foods: foods.filter((r) => r.festival_id === f.id) }, { compact: true })}</p>
           ${nextHtml(nextSteps(f, { lodgings: L, transports: T, checks: checks.filter((c) => c.festival_id === f.id) }, today()), { compact: true })}
           <p class="btn-row">
+            ${finishBtn(f, 'small')}
             <button class="small" data-new="lodgings" data-festival="${esc(f.id)}">${icon('plus')}住房</button>
             <button class="small" data-new="transports" data-festival="${esc(f.id)}">${icon('plus')}交通</button>
             <button class="small" data-new="sub_events" data-festival="${esc(f.id)}">${icon('plus')}小活動</button>
@@ -1249,6 +1253,14 @@ document.addEventListener('click', async (e) => {
     finally { b.disabled = false; }
   } else if (b.dataset.action === 'filter-type') {
     typeFilter = b.dataset.type;
+    render();
+  } else if (b.dataset.action === 'finish-festival') {
+    b.disabled = true;
+    const f = await store.get('festivals', b.dataset.id);
+    if (!f) return;
+    const before = { status: f.status, planning: f.planning };
+    await store.save('festivals', f.id, { status: 'done', planning: false });
+    toast(`已完成「${esc(f.name)}」，移到已參加`, { action: { label: '復原', run: async () => { await store.save('festivals', f.id, before); toast('已復原', { ms: 2500 }); render(); } } });
     render();
   } else if (b.dataset.action === 'toggle-planning') {
     b.disabled = true;
